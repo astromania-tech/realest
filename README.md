@@ -25,73 +25,133 @@ Nigeria's premier property marketplace that revolutionizes real estate through g
 
 ### Prerequisites
 
-- Node.js 20.x or later
-- npm or yarn
-- Supabase account
+Install these before you clone. `./start.sh` does not install them.
 
-### Installation
+- **Git**
+- **Node.js 20** or later, and **npm**. npm comes with the Node installer. If `node` is not on your PATH yet, [fnm](https://github.com/Schniz/fnm) or nvm is enough. This repo's `.node-version` is `20`.
+- **Docker, with the engine running.** On macOS and Windows that is Docker Desktop. On Linux that is the Docker Engine service. `./start.sh` checks that the `docker` command is on your PATH, then starts the local database. Installing Docker and leaving the engine stopped is not enough.
 
-1. Clone the repository:
+Do not install the Supabase CLI. On a first clone with no `.env.local`, `./start.sh` downloads it with `npx` and uses it to start the local database inside Docker. A Supabase account is not required for that local database.
+
+To run without Docker, use a hosted Supabase project instead. That path is in **Installation** below. The homepage still needs `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+
+### Clone
+
 ```bash
-git clone <repository-url>
+git clone https://github.com/astromania-tech/realest.git
 cd realest
 ```
 
-2. Install dependencies:
+### Installation
+
+From the repo root, one command installs dependencies, checks env, and boots Next.js:
+
 ```bash
-npm install
+./start.sh
 ```
 
-3. Copy environment variables:
-```bash
-cp .env.example .env.local
-```
+That script:
 
-4. Fill in your Supabase credentials in `.env.local`:
+1. Finds Node 20+ (fnm or nvm if your shell has no `node` yet)
+2. Runs `npm ci` when `node_modules` is missing
+3. Uses `.env.local` if the required Supabase keys are set
+4. If those keys are missing and `docker` is on PATH, downloads the Supabase CLI with `npx`, starts local Supabase, and writes `.env.local`
+5. Starts the app at [http://localhost:3000](http://localhost:3000), or the next free port if 3000 is already taken by another process
+
+Required keys (homepage will not load without them):
+
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 ```
 
-### Database Setup
+To skip Docker and point the app at a hosted project (read/write that project's data):
 
-#### Option 1: Using Supabase CLI (Recommended)
-
-1. Install Supabase CLI:
 ```bash
-npm install -g supabase
+cp .env.example .env.local
+# paste keys from Supabase > Project Settings > API
+./start.sh --no-local-supabase
 ```
 
-2. Initialize Supabase in your project:
+Manual equivalent after clone:
+
 ```bash
-supabase init
+npm ci
+cp .env.example .env.local
+npm run dev
 ```
 
-3. Start local Supabase:
+`supabase/` is already in the repo. Do not run `supabase init`. Do not paste numbered files from `scripts/001_*.sql` into the dashboard; those files are not in this project. Schema lives in `supabase/migrations/`.
+
+### Local database vs production
+
+Local Docker and production are **two databases**. They share schema only when git says so. They never share rows.
+
+| | Your laptop | Production (`realest.ng`) |
+|---|---|---|
+| Database | Docker via `./start.sh` / `npx supabase start` | Hosted project |
+| Data | Empty or whatever you inserted locally | Waitlist and live data. Never `db reset` |
+| Schema | Files in `supabase/migrations/` applied on start/reset | Same version IDs already recorded in `schema_migrations` |
+
+A developer change does **not** appear on production because the app is running locally. Production captures a schema change only through git. Follow **Adding a schema migration** below.
+
+Do not run `npx supabase db push` against production from a laptop unless that pending file is already reviewed and you intend to change the live schema.
+
+### Adding a schema migration
+
+Put new SQL in `supabase/migrations/` only. Local Docker and production both apply those files. The filename **is** the version id.
+
+#### Naming
+
+```
+supabase/migrations/YYYYMMDDHHMMSS_snake_case_what_changed.sql
+```
+
+| Part | Rule |
+|---|---|
+| `YYYYMMDDHHMMSS` | Exactly 14 digits (UTC date + time). This prefix is the version stored in `schema_migrations`. It must be unique in the folder. |
+| `_` | One underscore after the digits |
+| `snake_case_what_changed` | Lowercase letters, digits, and underscores. Name the change. No spaces, hyphens, or capitals. |
+| `.sql` | Required |
+
+Good names in this repo:
+
+- `20260601000000_property_validation_jobs_queue.sql`
+- `20260502000002_waitlist_persona_rewards.sql`
+
+Bad names (do not add these):
+
+- `001_create_profiles.sql` (old numbered scripts; not how this project ships schema)
+- `add_listing_expiry.sql` (missing the 14-digit prefix)
+- `20260917143000-Add-Listing-Expiry.sql` (hyphens and capitals)
+
+Do not put new SQL under `scripts/`. Do not run `supabase init`. Do not edit a migration file that already exists on `main` or on production. Add a new file instead.
+
+#### Procedure
+
+1. From the repo root, let the CLI stamp a unique time:
+
 ```bash
-supabase start
+npx supabase migration new add_listing_expiry
 ```
 
-4. Run migrations:
+That creates an empty file such as `supabase/migrations/20260917143000_add_listing_expiry.sql`. Keep the 14-digit prefix. You may tighten the snake_case tail before you commit.
+
+2. Write the SQL in that file only. One concern per file.
+
+3. Apply it on **local Docker only**, then confirm the app:
+
 ```bash
-supabase db push
+npx supabase db reset
 ```
 
-#### Option 2: Manual Setup
+`./start.sh` also applies pending files when it boots local Supabase. Open [http://localhost:3000](http://localhost:3000). Never `db reset` production.
 
-If you prefer not to use the CLI, you can run the SQL scripts directly in your Supabase dashboard:
+4. Commit on a feature branch. PR into `develop`, then `staging`, then `main`.
 
-1. Go to your Supabase project dashboard
-2. Navigate to SQL Editor
-3. Run the scripts in order:
-   - `scripts/001_create_profiles.sql`
-   - `scripts/002_create_properties.sql`
-   - `scripts/003_create_property_details.sql`
-   - `scripts/004_create_property_documents.sql`
-   - `scripts/005_create_property_media.sql`
-   - `scripts/006_create_inquiries.sql`
-   - `scripts/007_create_profile_trigger.sql`
+5. GitHub's **Supabase Preview** check (required on `main`) compares those files to production `schema_migrations` and applies **only versions production does not already have**. Vercel deploys the app code. The hosted API URL already points at production Postgres.
+
+If you already ran SQL in the production SQL Editor, add a git file whose name starts with the **same 14-digit version** production recorded. A new timestamp for SQL that already ran will try to apply it a second time. Editor-only SQL with no matching file is what made the last `main` deploy fail (`Remote migration versions not found in local migrations directory`).
 
 ### Development
 
@@ -101,6 +161,41 @@ npm run dev
 ```
 
 2. Open [http://localhost:3000](http://localhost:3000) in your browser
+
+### Local validation smoke (admin ML pipeline)
+
+After local Supabase and the app are running, engineers can exercise the same admin validation path used in production (document → image → duplicate jobs). This is a **manual smoke**, not a CI gate.
+
+1. Ensure local Supabase is up (`npx supabase start` or `./start.sh`).
+2. Put admin login credentials in `.env.local` (Auth user that will be promoted to admin):
+
+```env
+ADMIN_EMAIL=you@example.com
+ADMIN_PASSWORD=your-local-password
+```
+
+3. Bootstrap local Auth + Storage (safe: both scripts refuse non-local Supabase URLs):
+
+```bash
+npm run create:local-admin
+npm run ensure:local-buckets
+```
+
+4. Start the app on port 3000, then:
+
+```bash
+npm run test:validation
+```
+
+Expect document/image/duplicate jobs to enqueue and complete. Synthetic fixtures may be **rejected**; a green smoke means the pipeline finished, not that junk inputs were accepted.
+
+Coming-soon route lockdown (app must be in coming-soon mode):
+
+```bash
+npm run dev:coming-soon
+# other terminal
+npm run test:lockdown
+```
 
 ### Zed IDE Integration
 
@@ -152,7 +247,8 @@ realest/
 │   └── ...               # Feature components
 ├── lib/                  # Utility libraries
 │   └── supabase/         # Supabase client and types
-├── scripts/              # Database setup scripts
+├── scripts/              # Launchers, tests, and tooling
+├── supabase/migrations/  # Schema. Local Docker and production both use these files
 ├── docs/                 # Documentation and mockups
 └── public/               # Static assets
 ```
@@ -208,7 +304,7 @@ npm test
 When API routes change, regenerate the canonical OpenAPI artifact with:
 
 ```bash
-node scripts/generate-api-spec.mjs
+node scripts/generate-api-spec.ts
 ```
 
 Do not edit `lib/openapi/generated.json` by hand. Always regenerate it from the source routes so the Swagger output stays in sync.

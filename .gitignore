@@ -18,9 +18,23 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
 
 # vercel
 .vercel
+
+# Generated Confluence export. Do not commit.
+/confluence-export/
+
+# Migrated to Confluence. Local copies only. Git does not track these.
+/docs/product/
+/docs/engineering/
+/docs/design/
+/docs/launch/
+/docs/_obsolete/
+/docs/done/
+/docs/Untitled
+/docs/api/*.md
 
 # typescript
 *.tsbuildinfo
@@ -48,7 +62,8 @@ _build-log.txt
 _server-log.txt
 supabase/.temp/cli-latest
 
-# Local-only agent config (never push)
-opencode.json
-opencode.jsonc
-AGENTS.md
+# Local verification engine stores (API keys, ledger, smoke artifacts) — never commit
+.data/
+
+# Cursor project rules. Local only. Do not commit.
+.cursor/

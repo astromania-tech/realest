@@ -18,12 +18,14 @@ import {
   recomputeWaitlistRankings,
   recordReferralEvent,
 } from '@/lib/reward-engine';
+import { applyWaitlistJoinRewards } from '@/lib/waitlist-join-rewards';
 import {
   buildReferralShareUrl,
   getCurrentMilestone,
   getWaitlistRewardCopy,
   isWaitlistPersona,
 } from '@/lib/referral-system';
+import { REFERRAL_CREDIT_EVENT_TYPES, referralAlreadyCredited } from '@/lib/referral-credit';
 import prisma from '@/lib/prisma'; // ← replaces createServiceClient
 import type { OpenApiMetadata } from '@/lib/openapi/route-metadata';
 
@@ -143,17 +145,21 @@ export async function POST(request: NextRequest) {
     console.log(`New waitlist subscriber: ${subscriptionData.email} (${subscriptionData.firstName} ${subscriptionData.lastName || ''})`);
 
     if (result.data) {
-      await ensureWaitlistCohortReward({
-        id: result.data.id,
-        email: result.data.email,
-        first_name: result.data.first_name,
-        referral_code: result.data.referral_code,
-        referral_count: result.data.referral_count,
-        persona: result.data.persona,
-        poll_completion_count: result.data.poll_completion_count,
-        subscribed_at: result.data.subscribed_at,
-      });
-      await recomputeWaitlistRankings();
+      await applyWaitlistJoinRewards(
+        {
+          id: result.data.id,
+          email: result.data.email,
+          first_name: result.data.first_name,
+          referral_code: result.data.referral_code,
+          referral_count: result.data.referral_count,
+          persona: result.data.persona,
+          poll_completion_count: result.data.poll_completion_count,
+          subscribed_at: result.data.subscribed_at
+            ? String(result.data.subscribed_at)
+            : null,
+        },
+        { ensureWaitlistCohortReward, recomputeWaitlistRankings },
+      );
     }
 
     const positionData = await getWaitlistPosition(subscriptionData.email);
@@ -183,6 +189,18 @@ export async function POST(request: NextRequest) {
             });
 
             if (referrer) {
+              const priorCredit = await prisma.referral_events.findFirst({
+                where: {
+                  referred_waitlist_id: result.data!.id,
+                  event_type: { in: [...REFERRAL_CREDIT_EVENT_TYPES] },
+                },
+                select: { event_type: true },
+              });
+              if (referralAlreadyCredited(priorCredit ? [priorCredit] : [])) {
+                console.log(`Referral already credited for waitlist ${result.data!.id}`);
+                return;
+              }
+
               const newCount = (referrer.referral_count ?? 0) + 1;
 
               // Update referred_by on the new entry and increment referrer count

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { requireAdmin } from '@/lib/auth/require-admin';
 import { Resend } from "resend";
 import { templateRegistry } from "@/emails/preview-registry";
 import { renderEmailFull } from "@/emails/utils/renderEmail";
@@ -38,6 +38,11 @@ export const openApiPOST: OpenApiMetadata = {
   },
 };
 
+function mailClient(): Resend | null {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return null;
+  return new Resend(key);
+}
 const FROM_EMAIL =
   process.env.FROM_EMAIL || "RealEST Connect <info@connect.realest.ng>";
 
@@ -51,23 +56,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest) {
   // ── Auth guard ──────────────────────────────────────────────────────────────
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await getAuthUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { data: userRow } = await supabase
-    .from("users")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-
-  if (userRow?.role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const admin = await requireAdmin();
+  if (!admin.ok) {
+    return NextResponse.json({ error: admin.error }, { status: admin.status });
   }
 
   // ── Parse + validate body ───────────────────────────────────────────────────
@@ -110,30 +101,9 @@ export async function POST(request: NextRequest) {
   try {
     const { html, text } = await renderEmailFull(entry.element);
 
-    if (isEmailDevPrintMode()) {
-      printDevEmail({
-        from: FROM_EMAIL,
-        to: [recipientEmail],
-        subject: `[TEST] ${entry.subject}`,
-        html,
-        text,
-        tag: 'api/admin/emails/send-test',
-      });
-      return NextResponse.json({
-        success: true,
-        messageId: devEmailResult().messageId,
-        subject: `[TEST] ${entry.subject}`,
-        to: recipientEmail,
-        devPrinted: true,
-      });
-    }
-
-    const resend = getResend();
+    const resend = mailClient();
     if (!resend) {
-      return NextResponse.json(
-        { error: "Email service not configured" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Email service is not configured" }, { status: 503 });
     }
 
     const { data, error } = await resend.emails.send({

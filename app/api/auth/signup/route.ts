@@ -5,9 +5,10 @@ import { Resend } from 'resend';
 import { sendVerificationEmail } from '@/lib/emailService';
 import { isEmailDevPrintMode, printDevEmail, devEmailResult } from '@/lib/emailDevLogger';
 
-function getResend(): Resend | null {
-  if (!process.env.RESEND_API_KEY) return null;
-  return new Resend(process.env.RESEND_API_KEY);
+function mailClient(): Resend | null {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return null;
+  return new Resend(key);
 }
 
 /**
@@ -65,27 +66,21 @@ export async function POST(request: NextRequest) {
 
     const from = process.env.FROM_EMAIL_AUTH || process.env.FROM_EMAIL || 'RealEST <noreply@realest.ng>';
 
-    if (isEmailDevPrintMode()) {
-      printDevEmail({ from, to: email, subject: 'Verify your RealEST account', html, tag: 'api/auth/signup' });
-      return NextResponse.json({ success: true, user: userData.user, devEmail: devEmailResult().messageId });
-    }
-
-    const resend = getResend();
+    const resend = mailClient();
     if (!resend) {
-      console.warn('⚠️  RESEND_API_KEY not configured — signup email skipped.');
-      return NextResponse.json({ success: true, user: userData.user });
-    }
+      console.error('Resend signup email skipped: RESEND_API_KEY is not set');
+    } else {
+      const { error: resendError } = await resend.emails.send({
+        from,
+        to: email,
+        subject: 'Verify your RealEST account',
+        html,
+      });
 
-    const { error: resendError } = await resend.emails.send({
-      from,
-      to: email,
-      subject: 'Verify your RealEST account',
-      html,
-    });
-
-    if (resendError) {
-      console.error('Resend signup email error:', resendError);
-      // Note: User record is created, they can request a resend later if this fails
+      if (resendError) {
+        console.error('Resend signup email error:', resendError);
+        // Note: User record is created, they can request a resend later if this fails
+      }
     }
 
     return NextResponse.json({ success: true, user: userData.user });
