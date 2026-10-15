@@ -12,6 +12,7 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { renderEmailFull } from '@/emails';
 import { Resend } from 'resend';
 import { interpolateSubject } from '@/lib/utils/interpolateSubject';
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from '@/lib/emailDevLogger';
 import type { OpenApiMetadata } from '@/lib/openapi/route-metadata';
 
 export const openApiPOST: OpenApiMetadata = {
@@ -46,8 +47,12 @@ export const openApiPOST: OpenApiMetadata = {
   },
 }
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL_WAITLIST = process.env.FROM_EMAIL_WAITLIST ?? process.env.FROM_EMAIL ?? 'RealEST <hello@connect.realest.ng>';
+
+function getResend(): Resend | null {
+  if (!process.env.RESEND_API_KEY) return null;
+  return new Resend(process.env.RESEND_API_KEY);
+}
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -98,7 +103,7 @@ export async function POST(
     return NextResponse.json({ error: 'template_name is required' }, { status: 400 });
   }
 
-  if (!process.env.RESEND_API_KEY) {
+  if (!process.env.RESEND_API_KEY && !isEmailDevPrintMode()) {
     return NextResponse.json({ error: 'Email service not configured' }, { status: 500 });
   }
 
@@ -146,6 +151,23 @@ export async function POST(
     } else {
       resolvedSubject = `A message from RealEST`;
     }
+  }
+
+  if (isEmailDevPrintMode()) {
+    printDevEmail({
+      from: FROM_EMAIL_WAITLIST,
+      to: [subscriber.email as string],
+      subject: resolvedSubject,
+      html,
+      text,
+      tag: 'api/admin/waitlist/[id]/email',
+    });
+    return NextResponse.json({ success: true, messageId: devEmailResult().messageId, devPrinted: true });
+  }
+
+  const resend = getResend();
+  if (!resend) {
+    return NextResponse.json({ error: 'Email service not configured' }, { status: 500 });
   }
 
   const { data, error: sendError } = await resend.emails.send({

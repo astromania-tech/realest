@@ -165,7 +165,7 @@ export type Poll_responsesGroupByOutputType = {
   _max: Poll_responsesMaxAggregateOutputType | null
 }
 
-export type GetPoll_responsesGroupByPayload<T extends poll_responsesGroupByArgs> = Prisma.PrismaPromise<
+type GetPoll_responsesGroupByPayload<T extends poll_responsesGroupByArgs> = Prisma.PrismaPromise<
   Array<
     Prisma.PickEnumerable<Poll_responsesGroupByOutputType, T['by']> &
       {
@@ -991,11 +991,6 @@ export type poll_responsesFindManyArgs<ExtArgs extends runtime.Types.Extensions.
    * Skip the first `n` poll_responses.
    */
   skip?: number
-  /**
-   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-   * 
-   * Filter by unique combinations of poll_responses.
-   */
   distinct?: Prisma.Poll_responsesScalarFieldEnum | Prisma.Poll_responsesScalarFieldEnum[]
 }
 

@@ -358,7 +358,7 @@ export type PropertiesGroupByOutputType = {
   _max: PropertiesMaxAggregateOutputType | null
 }
 
-export type GetPropertiesGroupByPayload<T extends propertiesGroupByArgs> = Prisma.PrismaPromise<
+type GetPropertiesGroupByPayload<T extends propertiesGroupByArgs> = Prisma.PrismaPromise<
   Array<
     Prisma.PickEnumerable<PropertiesGroupByOutputType, T['by']> &
       {
@@ -3762,11 +3762,6 @@ export type propertiesFindManyArgs<ExtArgs extends runtime.Types.Extensions.Inte
    * Skip the first `n` properties.
    */
   skip?: number
-  /**
-   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-   * 
-   * Filter by unique combinations of properties.
-   */
   distinct?: Prisma.PropertiesScalarFieldEnum | Prisma.PropertiesScalarFieldEnum[]
 }
 

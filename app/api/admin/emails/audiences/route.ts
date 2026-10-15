@@ -25,7 +25,10 @@ export const openApiGET: OpenApiMetadata = {
   },
 };
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+function getResend(): Resend | null {
+  if (!process.env.RESEND_API_KEY) return null;
+  return new Resend(process.env.RESEND_API_KEY);
+}
 
 // ── Configured Resend audiences ───────────────────────────────────────────────
 const RESEND_AUDIENCES = [
@@ -125,9 +128,14 @@ export async function GET() {
   }
 
   // ── Fetch Resend contact counts in parallel ────────────────────────────────
+  // Without RESEND_API_KEY (local dev) return zero counts instead of throwing.
+  const resend = getResend();
   const resendAudiencesWithCounts = await Promise.all(
     RESEND_AUDIENCES.map(async (audience) => {
       if (!audience.id) {
+        return { ...audience, contactCount: 0, configured: false };
+      }
+      if (!resend) {
         return { ...audience, contactCount: 0, configured: false };
       }
       try {

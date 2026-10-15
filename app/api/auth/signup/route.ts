@@ -3,8 +3,12 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { renderCampaignTemplate } from '@/lib/emailBulkSender';
 import { Resend } from 'resend';
 import { sendVerificationEmail } from '@/lib/emailService';
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from '@/lib/emailDevLogger';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+function getResend(): Resend | null {
+  if (!process.env.RESEND_API_KEY) return null;
+  return new Resend(process.env.RESEND_API_KEY);
+}
 
 /**
  * POST /api/auth/signup
@@ -60,6 +64,17 @@ export async function POST(request: NextRequest) {
     });
 
     const from = process.env.FROM_EMAIL_AUTH || process.env.FROM_EMAIL || 'RealEST <noreply@realest.ng>';
+
+    if (isEmailDevPrintMode()) {
+      printDevEmail({ from, to: email, subject: 'Verify your RealEST account', html, tag: 'api/auth/signup' });
+      return NextResponse.json({ success: true, user: userData.user, devEmail: devEmailResult().messageId });
+    }
+
+    const resend = getResend();
+    if (!resend) {
+      console.warn('⚠️  RESEND_API_KEY not configured — signup email skipped.');
+      return NextResponse.json({ success: true, user: userData.user });
+    }
 
     const { error: resendError } = await resend.emails.send({
       from,

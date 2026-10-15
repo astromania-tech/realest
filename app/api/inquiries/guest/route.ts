@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { sendInquiryEmail } from "@/lib/emailService";
+import { isEmailDevPrintMode } from "@/lib/emailDevLogger";
 
 const guestInquirySchema = z.object({
   property_id: z.string().uuid("Invalid property ID"),
@@ -65,8 +66,9 @@ export async function POST(request: NextRequest) {
       ? property.agents?.profiles?.full_name
       : property.owners?.profiles?.full_name;
 
-    // Send email if Resend is configured and we have a valid contact address
-    if (contactEmail && process.env.RESEND_API_KEY) {
+    // Send email if Resend is configured and we have a valid contact address.
+    // In dev print mode the email is printed to the terminal instead of sent.
+    if (contactEmail && (process.env.RESEND_API_KEY || isEmailDevPrintMode())) {
       const result = await sendInquiryEmail({
         recipientName: contactName ?? "Property Owner",
         recipientEmail: contactEmail,
@@ -95,7 +97,7 @@ export async function POST(request: NextRequest) {
       }
 
       console.log("[Guest Inquiry] Email sent to", contactEmail, "\u2014 Resend id:", result.messageId);
-    } else if (!process.env.RESEND_API_KEY) {
+    } else if (!process.env.RESEND_API_KEY && !isEmailDevPrintMode()) {
       // Dev fallback: log the inquiry
       console.log("[Guest Inquiry] Email not sent (RESEND_API_KEY not set):", data);
     } else if (!contactEmail) {

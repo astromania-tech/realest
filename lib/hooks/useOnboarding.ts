@@ -224,7 +224,7 @@ export function useOnboarding(
 
         const { error: agentError } = await supabase
           .from("agents")
-          .insert(agentData);
+          .upsert(agentData, { onConflict: "profile_id" });
 
         if (agentError) throw agentError;
       } else if (userType === "owner") {
@@ -240,7 +240,7 @@ export function useOnboarding(
 
         const { error: ownerError } = await supabase
           .from("owners")
-          .insert(ownerData);
+          .upsert(ownerData, { onConflict: "profile_id" });
 
         if (ownerError) throw ownerError;
       }

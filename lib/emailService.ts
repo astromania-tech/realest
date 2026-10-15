@@ -9,6 +9,7 @@
 
 import * as React from 'react';
 import { Resend } from 'resend';
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from '@/lib/emailDevLogger';
 import {
   // Platform (existing)
   WaitlistConfirmationEmail,
@@ -99,10 +100,10 @@ import {
   VerificationEmailData,
 } from '@/emails';
 
-if (!process.env.RESEND_API_KEY) {
-  throw new Error('Missing required environment variable: RESEND_API_KEY');
+function getResend(): Resend | null {
+  if (!process.env.RESEND_API_KEY) return null;
+  return new Resend(process.env.RESEND_API_KEY);
 }
-const resend = new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL           = process.env.FROM_EMAIL            || 'RealEST Connect <info@connect.realest.ng>';
 const FROM_EMAIL_AUTH      = process.env.FROM_EMAIL_AUTH       || FROM_EMAIL;
 const FROM_EMAIL_INQUIRIES = process.env.FROM_EMAIL_INQUIRIES  || FROM_EMAIL;
@@ -129,12 +130,17 @@ async function sendReactEmail({
   component: React.ReactElement;
   replyTo?: string;
 }): Promise<EmailResult> {
-  if (!process.env.RESEND_API_KEY) {
-    console.warn('⚠️  RESEND_API_KEY not configured — email sending disabled.');
-    return { success: false, error: 'Email service not configured' };
-  }
   try {
     const { html, text } = await renderEmailFull(component);
+    if (isEmailDevPrintMode()) {
+      printDevEmail({ from, to, subject, html, text, replyTo, tag: 'emailService:sendReactEmail' });
+      return { ...devEmailResult('dev-email'), success: true };
+    }
+    const resend = getResend();
+    if (!resend) {
+      console.warn('⚠️  RESEND_API_KEY not configured — email sending disabled.');
+      return { success: false, error: 'Email service not configured' };
+    }
     const { data, error } = await resend.emails.send({
       from,
       to: Array.isArray(to) ? to : [to],
@@ -165,7 +171,7 @@ export async function sendWaitlistConfirmationEmail(data: WaitlistEmailData): Pr
 }
 
 export async function sendWaitlistAdminNotification(data: AdminNotificationData): Promise<EmailResult> {
-  if (!process.env.RESEND_API_KEY || !process.env.ADMIN_EMAIL) {
+  if ((!process.env.RESEND_API_KEY && !isEmailDevPrintMode()) || !process.env.ADMIN_EMAIL) {
     return { success: false, error: 'Admin notifications not configured' };
   }
   console.log(`📧 Sending admin notification for ${data.email}`);

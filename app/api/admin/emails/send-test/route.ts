@@ -3,6 +3,7 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { Resend } from "resend";
 import { templateRegistry } from "@/emails/preview-registry";
 import { renderEmailFull } from "@/emails/utils/renderEmail";
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from "@/lib/emailDevLogger";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 
 export const openApiPOST: OpenApiMetadata = {
@@ -37,9 +38,13 @@ export const openApiPOST: OpenApiMetadata = {
   },
 };
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL =
   process.env.FROM_EMAIL || "RealEST Connect <info@connect.realest.ng>";
+
+function getResend(): Resend | null {
+  if (!process.env.RESEND_API_KEY) return null;
+  return new Resend(process.env.RESEND_API_KEY);
+}
 
 // Basic RFC 5322 email check — sufficient for admin-only internal tooling
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -104,6 +109,32 @@ export async function POST(request: NextRequest) {
   // ── Render + send ───────────────────────────────────────────────────────────
   try {
     const { html, text } = await renderEmailFull(entry.element);
+
+    if (isEmailDevPrintMode()) {
+      printDevEmail({
+        from: FROM_EMAIL,
+        to: [recipientEmail],
+        subject: `[TEST] ${entry.subject}`,
+        html,
+        text,
+        tag: 'api/admin/emails/send-test',
+      });
+      return NextResponse.json({
+        success: true,
+        messageId: devEmailResult().messageId,
+        subject: `[TEST] ${entry.subject}`,
+        to: recipientEmail,
+        devPrinted: true,
+      });
+    }
+
+    const resend = getResend();
+    if (!resend) {
+      return NextResponse.json(
+        { error: "Email service not configured" },
+        { status: 500 }
+      );
+    }
 
     const { data, error } = await resend.emails.send({
       from: FROM_EMAIL,

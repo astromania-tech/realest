@@ -17,6 +17,7 @@ import * as React from 'react';
 import { Resend } from 'resend';
 import { renderEmailFull } from '@/emails';
 import { interpolateSubject } from '@/lib/utils/interpolateSubject';
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from '@/lib/emailDevLogger';
 
 // ── Config ────────────────────────────────────────────────────────────────────
 /** Max emails per Resend batch request (Resend hard limit is 100). */
@@ -24,7 +25,10 @@ const MAX_BATCH_SIZE = 100;
 /** Milliseconds to wait between consecutive batch requests (≈ 1.8 req/sec). */
 const BATCH_DELAY_MS = 550;
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+function getResend(): Resend | null {
+  if (!process.env.RESEND_API_KEY) return null;
+  return new Resend(process.env.RESEND_API_KEY);
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -122,7 +126,19 @@ export async function renderCampaignTemplate(
 // ── Broadcast mode ────────────────────────────────────────────────────────────
 
 async function sendBroadcast(opts: BroadcastSendOptions): Promise<BulkSendResult> {
-  if (!process.env.RESEND_API_KEY) {
+  if (isEmailDevPrintMode()) {
+    printDevEmail({
+      from: opts.from,
+      to: `broadcast audience ${opts.audience_id}`,
+      subject: opts.subject,
+      html: opts.html,
+      text: opts.text,
+      tag: 'emailBulkSender:broadcast',
+    });
+    return { success: true, sent: 1, failed: 0, resendId: devEmailResult('dev-broadcast').messageId };
+  }
+  const resend = getResend();
+  if (!resend) {
     return { success: false, sent: 0, failed: 0, error: 'RESEND_API_KEY not configured' };
   }
 
@@ -186,11 +202,38 @@ async function sendBroadcast(opts: BroadcastSendOptions): Promise<BulkSendResult
 // ── Batch mode ────────────────────────────────────────────────────────────────
 
 async function sendBatch(opts: BatchSendOptions): Promise<BulkSendResult> {
-  if (!process.env.RESEND_API_KEY) {
-    return { success: false, sent: 0, failed: 0, error: 'RESEND_API_KEY not configured' };
-  }
   if (!opts.recipients.length) {
     return { success: true, sent: 0, failed: 0 };
+  }
+  if (isEmailDevPrintMode()) {
+    for (const recipient of opts.recipients) {
+      const { html, text } = opts.renderFn
+        ? await opts.renderFn(recipient)
+        : { html: opts.html ?? '', text: opts.text ?? '' };
+      printDevEmail({
+        from: opts.from,
+        to: recipient.email,
+        subject: interpolateSubject(opts.subject, {
+          firstName: recipient.firstName,
+          fullName: recipient.fullName,
+          email: recipient.email,
+        }),
+        html,
+        text,
+        tag: 'emailBulkSender:batch',
+      });
+    }
+    opts.onProgress?.(opts.recipients.length, 0, opts.recipients.length);
+    return {
+      success: true,
+      sent: opts.recipients.length,
+      failed: 0,
+      resendId: devEmailResult('dev-batch').messageId,
+    };
+  }
+  const resend = getResend();
+  if (!resend) {
+    return { success: false, sent: 0, failed: 0, error: 'RESEND_API_KEY not configured' };
   }
 
   let totalSent = 0;

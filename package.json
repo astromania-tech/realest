@@ -29,6 +29,8 @@
     "email:dev": "npx react-email dev --dir emails/templates --port 3001",
     "icons:generate": "node scripts/generate-png-icons.js",
     "db:seed": "npx tsx prisma/seed.ts",
+    "db:seed:marketplace": "node --loader ts-node/esm --experimental-specifier-resolution=node prisma/seed-marketplace.ts",
+    "db:repair-auth": "node scripts/apply-auth-schema-repair.mjs",
     "audiences:seed": "npx tsx scripts/seed-resend-audiences.ts",
     "audiences:seed:dry": "npx tsx scripts/seed-resend-audiences.ts --dry-run",
     "docs:openapi": "curl -s http://localhost:3000/api/docs/openapi.json > openapi.json && echo 'OpenAPI spec exported to openapi.json'",
