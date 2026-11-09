@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { executeBulkSend } from "./emailBulkSender.ts";
 import {
   adminNotificationSkipReason,
   isResendConfigured,
@@ -76,4 +77,69 @@ test("admin notify sends when key and ADMIN_EMAIL are set", () => {
     }),
     null,
   );
+});
+
+test("bulk email sender prints locally without a Resend key", async () => {
+  const previousKey = process.env.RESEND_API_KEY;
+  const previousPrintMode = process.env.EMAIL_DEV_PRINT_ONLY;
+  const previousLog = console.log;
+  delete process.env.RESEND_API_KEY;
+  process.env.EMAIL_DEV_PRINT_ONLY = "true";
+  console.log = () => {};
+
+  try {
+    const broadcast = await executeBulkSend({
+      mode: "broadcast",
+      audience_id: "aud_test",
+      from: "test@example.com",
+      subject: "Test broadcast",
+      html: "<p>Test</p>",
+      text: "Test",
+    });
+    const batch = await executeBulkSend({
+      mode: "batch",
+      recipients: [{ email: "recipient@example.com" }],
+      from: "test@example.com",
+      subject: "Test batch",
+      html: "<p>Test</p>",
+      text: "Test",
+    });
+
+    assert.equal(broadcast.success, true);
+    assert.equal(broadcast.sent, 1);
+    assert.equal(batch.success, true);
+    assert.equal(batch.sent, 1);
+  } finally {
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+    if (previousPrintMode === undefined) delete process.env.EMAIL_DEV_PRINT_ONLY;
+    else process.env.EMAIL_DEV_PRINT_ONLY = previousPrintMode;
+    console.log = previousLog;
+  }
+});
+
+test("bulk email sender returns a configuration error when sending without a key", async () => {
+  const previousKey = process.env.RESEND_API_KEY;
+  const previousPrintMode = process.env.EMAIL_DEV_PRINT_ONLY;
+  delete process.env.RESEND_API_KEY;
+  process.env.EMAIL_DEV_PRINT_ONLY = "false";
+
+  try {
+    const result = await executeBulkSend({
+      mode: "broadcast",
+      audience_id: "aud_test",
+      from: "test@example.com",
+      subject: "Test broadcast",
+      html: "<p>Test</p>",
+      text: "Test",
+    });
+
+    assert.equal(result.success, false);
+    assert.equal(result.error, "RESEND_API_KEY not configured");
+  } finally {
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+    if (previousPrintMode === undefined) delete process.env.EMAIL_DEV_PRINT_ONLY;
+    else process.env.EMAIL_DEV_PRINT_ONLY = previousPrintMode;
+  }
 });

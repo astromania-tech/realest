@@ -118,7 +118,7 @@ export async function GET() {
 
   // ── Fetch Resend contact counts in parallel ────────────────────────────────
   // Without RESEND_API_KEY (local dev) return zero counts instead of throwing.
-  const resend = getResend();
+  const resend = mailClient();
   const resendAudiencesWithCounts = await Promise.all(
     RESEND_AUDIENCES.map(async (audience) => {
       if (!audience.id) {
@@ -128,8 +128,6 @@ export async function GET() {
         return { ...audience, contactCount: 0, configured: false };
       }
       try {
-        const resend = mailClient();
-        if (!resend) return { ...audience, contactCount: 0, configured: false };
         const listRes = await (
           resend.contacts as unknown as {
             list: (opts: { audienceId: string }) => Promise<{

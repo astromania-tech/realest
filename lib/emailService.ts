@@ -145,11 +145,6 @@ async function sendReactEmail({
       printDevEmail({ from, to, subject, html, text, replyTo, tag: 'emailService:sendReactEmail' });
       return { ...devEmailResult('dev-email'), success: true };
     }
-    const resend = getResend();
-    if (!resend) {
-      console.warn('⚠️  RESEND_API_KEY not configured — email sending disabled.');
-      return { success: false, error: 'Email service not configured' };
-    }
     const { data, error } = await resend.emails.send({
       from,
       to: Array.isArray(to) ? to : [to],
