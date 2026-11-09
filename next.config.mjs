@@ -6,9 +6,6 @@ const nextConfig = {
     'localhost',
     '*.ngrok-free.app'
   ],
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   images: {
     unoptimized: true,
   },
