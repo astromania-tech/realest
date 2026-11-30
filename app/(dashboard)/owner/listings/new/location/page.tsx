@@ -85,13 +85,6 @@ export default function PropertyLocationStep() {
     setIsLoading(true);
 
     try {
-      // TODO: Save location data
-      console.log("Location data:", formData);
-
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      // Navigate to next step
       router.push(`/owner/listings/new/media?type=${propertyType}`);
     } catch (error) {
       console.error("Failed to save location:", error);
