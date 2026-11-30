@@ -40,12 +40,8 @@ test("middleware uses its own getUser and skips when session not needed", () => 
 });
 
 
-test("unconfirmed users are redirected from protected routes to the success page", () => {
+test("middleware delegates auth redirect decisions to the tested route resolver", () => {
   const source = readFileSync(new URL("./middleware.ts", import.meta.url), "utf8");
-  assert.match(
-    source,
-    /user &&\s*!user\.email_confirmed_at &&\s*isProtectedRoute &&\s*shouldEnableAuthentication\(\)/,
-  );
-  assert.match(source, /url\.pathname = ['"]\/success['"]/);
-  assert.match(source, /url\.searchParams\.set\(['"]email['"], user\.email\)/);
+  assert.match(source, /resolveAuthGuardRedirect\(/);
+  assert.match(source, /NextResponse\.redirect\(redirectUrl\(request, destination\)\)/);
 });

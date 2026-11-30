@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { postLoginHomePath } from "./roles.ts";
+import { loginDestinationPath, postLoginHomePath } from "./roles.ts";
 
 test("[A-01] lib/auth.ts no longer exports getRedirectUrl or hasRole", () => {
   const source = readFileSync(new URL("../auth.ts", import.meta.url), "utf8");
@@ -48,4 +48,13 @@ test("[A-01] postLoginHomePath covers Connect staff", () => {
   assert.equal(postLoginHomePath("owner"), "/owner");
   assert.equal(postLoginHomePath("agent"), "/agent");
   assert.equal(postLoginHomePath("user"), "/profile");
+});
+
+test("[RMVP-40] login destinations cover onboarding, seeker, and invite-only admin", () => {
+  assert.equal(loginDestinationPath("owner", false), "/onboarding");
+  assert.equal(loginDestinationPath("agent", false), "/onboarding");
+  assert.equal(loginDestinationPath("owner", true), "/owner");
+  assert.equal(loginDestinationPath("agent", true), "/agent");
+  assert.equal(loginDestinationPath("user"), "/profile");
+  assert.equal(loginDestinationPath("admin"), "/admin");
 });

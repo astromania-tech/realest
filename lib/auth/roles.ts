@@ -135,6 +135,20 @@ export function postLoginHomePath(role: string | null | undefined): string {
   return "/profile";
 }
 
+/**
+ * Where the login form sends a marketplace role after checking its profile row.
+ * Owners and agents without that row must complete onboarding first.
+ */
+export function loginDestinationPath(
+  role: string | null | undefined,
+  onboardingRecordExists?: boolean,
+): string {
+  if ((role === "owner" || role === "agent") && onboardingRecordExists !== true) {
+    return "/onboarding";
+  }
+  return postLoginHomePath(role);
+}
+
 /** Header badge label — uppercase role name for Connect staff. */
 export function staffRoleBadgeLabel(role: string | null | undefined): string {
   switch (role) {

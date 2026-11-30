@@ -17,7 +17,7 @@ import {
   formatAuthError,
 } from "@/lib/auth";
 import { accountSignInClosed } from "@/lib/auth/account-closed";
-import { isStaffRole, postLoginHomePath, staffHomePath } from "@/lib/auth/roles";
+import { loginDestinationPath } from "@/lib/auth/roles";
 import { Eye, EyeOff, Mail, Lock, CheckCircle, AlertCircle } from "lucide-react";
 
 function LoginForm() {
@@ -96,12 +96,7 @@ function LoginForm() {
           response.user.user_metadata?.user_type ??
           "user";
 
-        if (isStaffRole(role)) {
-          router.push(staffHomePath(role));
-          router.refresh();
-          return;
-        }
-
+        let onboardingRecordExists: boolean | undefined;
         if (role === "owner" || role === "agent") {
           const tableName = role === "owner" ? "owners" : "agents";
           const { data: onboardingComplete } = await supabase
@@ -109,15 +104,10 @@ function LoginForm() {
             .select("id")
             .eq("profile_id", response.user.id)
             .single();
-
-          if (!onboardingComplete) {
-            router.push("/onboarding");
-            router.refresh();
-            return;
-          }
+          onboardingRecordExists = Boolean(onboardingComplete);
         }
 
-        router.push(postLoginHomePath(role));
+        router.push(loginDestinationPath(role, onboardingRecordExists));
         router.refresh();
       }
     } catch {
