@@ -2,13 +2,14 @@
 
 ## Authentication Flow Architecture
 
-RealEST uses **Supabase Auth** with a three-tier client system:
+RealEST uses **Supabase Auth** with browser and server clients behind a Next.js 16 request gate:
 
 ```
 Authentication Layers
 ├── Client-side (lib/supabase/client.ts)     → Browser-safe, anon key
 ├── Server-side (lib/supabase/server.ts)     → SSR, service role optional
-└── Middleware (lib/supabase/middleware.ts)  → Route protection, session management
+├── Request entry (proxy.ts)                 → Next.js 16 named proxy export
+└── Request logic (lib/supabase/middleware.ts)→ Session refresh and shared redirects
 ```
 
 ## User Roles & Permissions
@@ -309,96 +310,23 @@ export async function POST(request: Request) {
 }
 ```
 
-## Middleware Authentication
+## Next.js 16 Request Gate
 
-### Session Management & Route Protection
+### Session Management and Route Protection
+
+The root `proxy.ts` file is the Next.js 16 entry point. Its named `proxy` export delegates to `updateSession()` in `lib/supabase/middleware.ts`; keep the framework entry point separate from the request logic.
+
 ```typescript
-// middleware.ts
-import { createServerClient } from '@supabase/ssr'
-import { NextResponse, type NextRequest } from 'next/server'
-import { getAppMode, isRouteAccessible } from '@/lib/app-mode'
+// proxy.ts
+import { updateSession } from "@/lib/supabase/middleware"
+import type { NextRequest } from "next/server"
 
-export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({ request })
-  
-  const pathname = request.nextUrl.pathname
-  const appMode = getAppMode()
-
-  // Check route accessibility based on app mode
-  if (!isRouteAccessible(pathname)) {
-    if (appMode === 'coming-soon') {
-      const url = request.nextUrl.clone()
-      url.pathname = '/not-found'
-      return NextResponse.rewrite(url)
-    }
-    const url = request.nextUrl.clone()
-    url.pathname = '/'
-    return NextResponse.redirect(url)
-  }
-
-  // Create Supabase client
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        get(name: string) {
-          return request.cookies.get(name)?.value
-        },
-        set(name: string, value: string, options: CookieOptions) {
-          request.cookies.set({ name, value, ...options })
-          response = NextResponse.next({ request })
-          response.cookies.set({ name, value, ...options })
-        },
-        remove(name: string, options: CookieOptions) {
-          request.cookies.set({ name, value: '', ...options })
-          response = NextResponse.next({ request })
-          response.cookies.set({ name, value: '', ...options })
-        }
-      }
-    }
-  )
-
-  // Refresh session if exists
-  await supabase.auth.getUser()
-
-  // Protected route patterns
-  const protectedRoutes = ['/owner', '/user', '/admin', '/profile']
-  const isProtected = protectedRoutes.some(route => pathname.startsWith(route))
-
-  if (isProtected) {
-    const { data: { user } } = await supabase.auth.getUser()
-    
-    if (!user) {
-      const url = request.nextUrl.clone()
-      url.pathname = '/auth/login'
-      url.searchParams.set('redirect', pathname)
-      return NextResponse.redirect(url)
-    }
-
-    // Role-based access control — query users table (profiles has NO user_type column)
-    if (pathname.startsWith('/admin')) {
-      const { data: userData } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .single()
-
-      if (userData?.role !== 'admin') {
-        return NextResponse.redirect(new URL('/', request.url))
-      }
-    }
-  }
-
-  return response
-}
-
-export const config = {
-  matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'
-  ]
+export async function proxy(request: NextRequest) {
+  return await updateSession(request)
 }
 ```
+
+The helper checks app-mode route availability, refreshes Supabase sessions and cookies for routes that need a session, and applies the shared redirects for confirmed guests, closed accounts, unauthenticated visitors to protected routes, unconfirmed email, and incomplete owner/agent onboarding. Route handlers must still enforce authorization for their own data and actions.
 
 ## Row-Level Security (RLS) Policies
 
@@ -697,7 +625,8 @@ if (session) {
 
 - **Client Auth**: `lib/supabase/client.ts`
 - **Server Auth**: `lib/supabase/server.ts`
-- **Middleware**: `lib/supabase/middleware.ts`
+- **Next.js 16 entry point**: root `proxy.ts`
+- **Session and redirect logic**: `lib/supabase/middleware.ts` (`updateSession()`)
 - **Auth Utilities**: `lib/auth.ts`
 - **Auth Provider**: `components/providers/auth-provider.tsx`
 - **Login Page**: `app/(auth)/login/page.tsx`
