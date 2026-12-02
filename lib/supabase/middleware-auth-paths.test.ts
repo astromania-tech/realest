@@ -45,3 +45,25 @@ test("middleware delegates auth redirect decisions to the tested route resolver"
   assert.match(source, /resolveAuthGuardRedirect\(/);
   assert.match(source, /NextResponse\.redirect\(redirectUrl\(request, destination\)\)/);
 });
+
+test("onboarding lookups distinguish missing rows from database errors", () => {
+  const middlewareSource = readFileSync(new URL("./middleware.ts", import.meta.url), "utf8");
+  assert.match(middlewareSource, /error: onboardingLookupError/);
+  assert.match(middlewareSource, /\.maybeSingle\(\)/);
+  assert.match(middlewareSource, /if \(onboardingLookupError\)[\s\S]*?console\.error/);
+  assert.match(
+    middlewareSource,
+    /else\s*\{\s*onboardingRecordExists = Boolean\(onboardingRecord\)/,
+  );
+
+  const loginSource = readFileSync(
+    new URL("../../app/(auth)/login/LoginClient.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(loginSource, /error: onboardingLookupError/);
+  assert.match(loginSource, /\.maybeSingle\(\)/);
+  assert.match(
+    loginSource,
+    /if \(onboardingLookupError\)[\s\S]*?auth\.signOut\(\)[\s\S]*?setError\(/,
+  );
+});

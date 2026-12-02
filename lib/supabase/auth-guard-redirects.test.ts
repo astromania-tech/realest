@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveAuthGuardRedirect } from "./auth-guard-redirects.ts";
+import {
+  isProtectedAuthRoute,
+  resolveAuthGuardRedirect,
+} from "./auth-guard-redirects.ts";
 
 const confirmedUser = { emailConfirmed: true, email: "person@example.com" };
 
@@ -83,6 +86,44 @@ test("[RMVP-40] completed owners and agents leave the seeker profile for their d
     }),
     "/agent",
   );
+});
+
+test("[RMVP-40] completed owners and agents leave guest-only pages for their dashboards", () => {
+  for (const [role, home] of [
+    ["owner", "/owner"],
+    ["agent", "/agent"],
+  ] as const) {
+    assert.equal(
+      resolveAuthGuardRedirect({
+        pathname: "/login",
+        authEnabled: true,
+        user: confirmedUser,
+        role,
+        onboardingRecordExists: true,
+      }),
+      home,
+    );
+  }
+});
+
+test("[RMVP-40] protected route roots require a path boundary", () => {
+  for (const pathname of ["/admin", "/admin/users", "/agent", "/owner", "/profile", "/onboarding"]) {
+    assert.equal(isProtectedAuthRoute(pathname), true, `${pathname} should be protected`);
+  }
+
+  for (const pathname of [
+    "/admin-panel",
+    "/agent-tools",
+    "/owner-portal",
+    "/profile-preview",
+    "/onboarding-complete",
+  ]) {
+    assert.equal(isProtectedAuthRoute(pathname), false, `${pathname} should stay public`);
+    assert.equal(
+      resolveAuthGuardRedirect({ pathname, authEnabled: true, user: null }),
+      null,
+    );
+  }
 });
 
 test("[RMVP-40] auth-disabled and public routes do not receive protected-route redirects", () => {

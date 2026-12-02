@@ -99,11 +99,20 @@ function LoginForm() {
         let onboardingRecordExists: boolean | undefined;
         if (role === "owner" || role === "agent") {
           const tableName = role === "owner" ? "owners" : "agents";
-          const { data: onboardingComplete } = await supabase
+          const {
+            data: onboardingComplete,
+            error: onboardingLookupError,
+          } = await supabase
             .from(tableName)
             .select("id")
             .eq("profile_id", response.user.id)
-            .single();
+            .maybeSingle();
+
+          if (onboardingLookupError) {
+            await supabase.auth.signOut();
+            setError("We couldn't check your account setup. Please try signing in again.");
+            return;
+          }
           onboardingRecordExists = Boolean(onboardingComplete);
         }
 

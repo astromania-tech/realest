@@ -147,15 +147,22 @@ export async function updateSession(request: NextRequest) {
 
     role = userData?.role ?? null;
 
-    if (isProtectedRoute && !pathname.startsWith("/onboarding") && (role === "owner" || role === "agent")) {
+    if (
+      (isGuestOnlyRoute || (isProtectedRoute && !pathname.startsWith("/onboarding"))) &&
+      (role === "owner" || role === "agent")
+    ) {
       const table = role === "owner" ? "owners" : "agents";
 
-      const { data: onboardingRecord } = await supabase
+      const { data: onboardingRecord, error: onboardingLookupError } = await supabase
         .from(table)
         .select("id")
         .eq("profile_id", user.id)
-        .single();
-      onboardingRecordExists = Boolean(onboardingRecord);
+        .maybeSingle();
+      if (onboardingLookupError) {
+        console.error("middleware: onboarding record lookup failed", onboardingLookupError);
+      } else {
+        onboardingRecordExists = Boolean(onboardingRecord);
+      }
     }
   }
 

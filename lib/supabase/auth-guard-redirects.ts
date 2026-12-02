@@ -19,7 +19,9 @@ export interface AuthGuardRedirectInput {
 }
 
 export function isProtectedAuthRoute(pathname: string): boolean {
-  return PROTECTED_ROUTE_ROOTS.some((root) => pathname.startsWith(root));
+  return PROTECTED_ROUTE_ROOTS.some(
+    (root) => pathname === root || pathname.startsWith(`${root}/`),
+  );
 }
 
 export function isGuestOnlyAuthRoute(pathname: string): boolean {
@@ -54,7 +56,9 @@ export function resolveAuthGuardRedirect(input: AuthGuardRedirectInput): string 
     isGuestOnlyAuthRoute(pathname)
   ) {
     if (isStaffRole(role)) return staffHomePath(role);
-    if (role === "owner" || role === "agent") return "/onboarding";
+    if (role === "owner" || role === "agent") {
+      return onboardingRecordExists === false ? "/onboarding" : postLoginHomePath(role);
+    }
     return postLoginHomePath(role);
   }
 
