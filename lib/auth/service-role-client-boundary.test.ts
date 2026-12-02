@@ -6,8 +6,8 @@ import test from "node:test";
 import * as ts from "typescript";
 
 const SECRET_NAME = "SUPABASE_SERVICE_ROLE_KEY";
-// Shared client-side modules may live in lib, so they are valid boundary roots too.
-const CLIENT_DIRECTORIES = ["app", "components", "lib"];
+// App and component client entrypoints import shared modules from lib.
+const CLIENT_DIRECTORIES = ["app", "components"];
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 const DECLARATION_FILE_PATTERN = /\.d\.(?:ts|mts|cts)$/;
 
@@ -253,6 +253,35 @@ test("[RMVP-195] declaration files are not treated as runtime client modules", (
     writeFileSync(privilegedFile, `export const key = process.env.${SECRET_NAME};\n`);
 
     assert.deepEqual(findClientBoundaryViolations(rootDir), []);
+  });
+});
+
+test("[RMVP-195] an unreferenced client-marked library file is not a browser entrypoint", () => {
+  withTemporaryWorkspace((rootDir) => {
+    const libraryFile = path.join(rootDir, "lib", "scratch-client.ts");
+    const privilegedFile = path.join(rootDir, "lib", "supabase", "service.ts");
+    mkdirSync(path.dirname(libraryFile), { recursive: true });
+    mkdirSync(path.dirname(privilegedFile), { recursive: true });
+    writeFileSync(libraryFile, '"use client";\nimport "@/lib/supabase/service";\n');
+    writeFileSync(privilegedFile, `export const key = process.env.${SECRET_NAME};\n`);
+
+    assert.deepEqual(findClientBoundaryViolations(rootDir), []);
+  });
+});
+
+test("[RMVP-195] shared library imports stay in the client dependency scan", () => {
+  withTemporaryWorkspace((rootDir) => {
+    const clientFile = path.join(rootDir, "components", "scratch-client.tsx");
+    const sharedFile = path.join(rootDir, "lib", "shared-client.ts");
+    const privilegedFile = path.join(rootDir, "lib", "supabase", "service.ts");
+    mkdirSync(path.dirname(clientFile), { recursive: true });
+    mkdirSync(path.dirname(sharedFile), { recursive: true });
+    mkdirSync(path.dirname(privilegedFile), { recursive: true });
+    writeFileSync(clientFile, '"use client";\nimport "@/lib/shared-client";\n');
+    writeFileSync(sharedFile, '"use client";\nimport "@/lib/supabase/service";\n');
+    writeFileSync(privilegedFile, `export const key = process.env.${SECRET_NAME};\n`);
+
+    assert.ok(findClientBoundaryViolations(rootDir).length > 0);
   });
 });
 
