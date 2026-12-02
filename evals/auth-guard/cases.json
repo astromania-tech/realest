@@ -1,0 +1,9 @@
+{
+  "threshold": 1,
+  "cases": [
+    { "id": "completed-owner-returns-to-dashboard", "check": "completed_owner_dashboard" },
+    { "id": "incomplete-owner-enters-onboarding", "check": "incomplete_owner_onboarding" },
+    { "id": "protected-route-prefix-is-anchored", "check": "protected_route_boundary" },
+    { "id": "unknown-onboarding-state-is-not-treated-as-missing", "check": "unknown_onboarding_state" }
+  ]
+}

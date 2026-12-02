@@ -422,7 +422,7 @@ Form Architecture:
 
 Authentication:
   If protecting route:
-    → Check middleware.ts route access logic
+    → Check root `proxy.ts` and `updateSession()` in `lib/supabase/middleware.ts`
     → Verify current app mode (coming-soon, full-site, development)
     → Use getCurrentUser() for auth check
     → Check role from users.role (single source of truth)
@@ -615,7 +615,7 @@ Users with role='owner' can view their properties and inquiries."
 **Agent Classification:**
 ```
 ✓ Affects 3+ systems: Route protection, auth context, role checking
-✓ Involves middleware: Middleware.ts route access control
+✓ Involves the Next.js 16 request gate: root `proxy.ts` delegates to `lib/supabase/middleware.ts`
 ✓ Cross-domain: Auth + Design + DB schema (users.role)
 ✓ Nigerian context: Owner vs user role distinction
 ✓ Type design: UserRole enum, RLS policies
@@ -633,7 +633,7 @@ REQUIREMENTS:
 - Only users with role='owner' can access /owner/*
 - Check current user from auth context
 - Verify role from users.role (not profiles.user_type)
-- Enforce via middleware.ts route protection
+- Enforce shared request checks in `lib/supabase/middleware.ts`, called by root `proxy.ts`
 - Redirect unauthenticated users to /login
 - Display user profile info in dashboard header
 
@@ -686,7 +686,7 @@ All weak links mitigated. GCS: 0.88 APPROVED.
 > **Global Confidence Score:** 0.88
 > **Status:** APPROVED FOR EXECUTION
 > **Key Decisions:**
->   1. Use middleware.ts for route-level protection
+>   1. Use root `proxy.ts` as the Next.js 16 entry point and `lib/supabase/middleware.ts` for shared request checks
 >   2. Fetch role from users.role (single source of truth)
 >   3. Add null check for missing auth context
 >   4. Implement role-based redirect to /login

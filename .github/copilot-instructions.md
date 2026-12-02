@@ -85,7 +85,7 @@ NEXT_PUBLIC_APP_MODE=full-site npm run dev
 NEXT_PUBLIC_APP_MODE=development npm run dev
 ```
 
-See `lib/app-mode.ts` for configuration logic and `middleware.ts` for route access control.
+See `lib/app-mode.ts` for configuration logic. Next.js 16 enters through the root `proxy.ts`, which delegates request handling to `updateSession()` in `lib/supabase/middleware.ts`.
 
 ## Design System Patterns
 
@@ -152,7 +152,8 @@ supabase gen types typescript  # Generate TypeScript types (auto in CI)
 ### Auth System
 - **Client**: `lib/supabase/client.ts` - Browser-safe Supabase client with anon key
 - **Server**: `lib/supabase/server.ts` - Server-side with service role for RLS bypasses
-- **Middleware**: `lib/supabase/middleware.ts` - Runs on every request, enforces route access per app mode
+- **Next.js 16 request gate**: root `proxy.ts` exports `proxy` and calls `updateSession()` in `lib/supabase/middleware.ts`
+- **Request logic**: `lib/supabase/middleware.ts` refreshes sessions and cookies, checks app mode, and applies shared guest, closed-account, protected-route, email-confirmation, and onboarding redirects
 
 Core functions in `lib/auth.ts`:
 - `getCurrentUser()`, `getUserProfile(userId)`, `validatePassword()`, `isPasswordValid()`
@@ -277,7 +278,8 @@ border: 1px solid var(--border);
 | File | Purpose |
 |------|---------|
 | `lib/app-mode.ts` | App mode configuration logic - READ FIRST for conditional features |
-| `lib/supabase/middleware.ts` | Route access control per app mode - critical for feature gating |
+| `proxy.ts` | Next.js 16 request entry point; delegates to `updateSession()` |
+| `lib/supabase/middleware.ts` | Session refresh, app-mode checks, and shared route redirects |
 | `components/providers/realest-theme-provider.tsx` | Global theme system and HeroUI overrides |
 | Confluence **Design / Theme system** | Theme usage guide |
 | Confluence **Design / Form patterns** | Form architecture and component patterns |
@@ -294,7 +296,7 @@ border: 1px solid var(--border);
 5. Apply semantic CSS classes from `styles/tokens/colors.css`
 
 ### Adding Authentication to a Route
-1. Create middleware check in `lib/supabase/middleware.ts`
+1. Add shared request checks in `updateSession()` in `lib/supabase/middleware.ts`; root `proxy.ts` already calls it
 2. Add to `isRouteAccessible()` logic
 3. Use `getCurrentUser()` in Server Components
 4. Redirect to `/login` if not authenticated
@@ -314,7 +316,7 @@ border: 1px solid var(--border);
 
 - ❌ Don't hardcode color hex values - use CSS variables
 - ❌ Don't use HeroUI components directly without checking for RealEST wrappers in `components/heroui/`
-- ❌ Don't bypass middleware - all route protection must go through `middleware.ts`
+- ❌ Don't bypass the request gate - root `proxy.ts` delegates shared checks to `lib/supabase/middleware.ts`; API handlers must still enforce authorization themselves
 - ❌ Don't commit environment secrets to `.env.local` - use `.env.example` as template
 - ❌ Don't ignore TypeScript strict mode errors
 - ✅ Do use app mode checks: `if (getAppMode() === 'coming-soon') { ... }`

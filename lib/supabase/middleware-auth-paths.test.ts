@@ -40,12 +40,30 @@ test("middleware uses its own getUser and skips when session not needed", () => 
 });
 
 
-test("unconfirmed users are redirected from protected routes to the success page", () => {
+test("middleware delegates auth redirect decisions to the tested route resolver", () => {
   const source = readFileSync(new URL("./middleware.ts", import.meta.url), "utf8");
+  assert.match(source, /resolveAuthGuardRedirect\(/);
+  assert.match(source, /NextResponse\.redirect\(redirectUrl\(request, destination\)\)/);
+});
+
+test("onboarding lookups distinguish missing rows from database errors", () => {
+  const middlewareSource = readFileSync(new URL("./middleware.ts", import.meta.url), "utf8");
+  assert.match(middlewareSource, /error: onboardingLookupError/);
+  assert.match(middlewareSource, /\.maybeSingle\(\)/);
+  assert.match(middlewareSource, /if \(onboardingLookupError\)[\s\S]*?console\.error/);
   assert.match(
-    source,
-    /user &&\s*!user\.email_confirmed_at &&\s*isProtectedRoute &&\s*shouldEnableAuthentication\(\)/,
+    middlewareSource,
+    /else\s*\{\s*onboardingRecordExists = Boolean\(onboardingRecord\)/,
   );
-  assert.match(source, /url\.pathname = ['"]\/success['"]/);
-  assert.match(source, /url\.searchParams\.set\(['"]email['"], user\.email\)/);
+
+  const loginSource = readFileSync(
+    new URL("../../app/(auth)/login/LoginClient.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(loginSource, /error: onboardingLookupError/);
+  assert.match(loginSource, /\.maybeSingle\(\)/);
+  assert.match(
+    loginSource,
+    /if \(onboardingLookupError\)[\s\S]*?auth\.signOut\(\)[\s\S]*?setError\(/,
+  );
 });

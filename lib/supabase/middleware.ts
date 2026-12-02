@@ -6,8 +6,26 @@ import {
   shouldEnableAuthentication,
 } from "@/lib/appMode";
 import { accountSignInClosed } from "@/lib/auth/account-closed";
-import { isStaffRole, staffHomePath } from "@/lib/auth/roles";
+import {
+  isGuestOnlyAuthRoute,
+  isProtectedAuthRoute,
+  resolveAuthGuardRedirect,
+} from "@/lib/supabase/auth-guard-redirects";
 import { middlewareNeedsSession } from "@/lib/supabase/middleware-auth-paths";
+
+function redirectUrl(request: NextRequest, destination: string, replaceSearch = false) {
+  const target = new URL(destination, request.url);
+  const url = request.nextUrl.clone();
+  url.pathname = target.pathname;
+
+  if (replaceSearch) {
+    url.search = target.search;
+  } else {
+    target.searchParams.forEach((value, key) => url.searchParams.set(key, value));
+  }
+
+  return url;
+}
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -18,6 +36,7 @@ export async function updateSession(request: NextRequest) {
   const authorization = request.headers.get('authorization')
   const isBearerAuth = typeof authorization === 'string' && authorization.startsWith('Bearer ')
   const appMode = getAppMode();
+  const authEnabled = shouldEnableAuthentication();
 
   // Check if route is accessible in current app mode
   if (!isRouteAccessible(pathname)) {
@@ -37,7 +56,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Skip authentication for coming-soon mode unless explicitly enabled
-  if (!shouldEnableAuthentication() && appMode === "coming-soon") {
+  if (!authEnabled && appMode === "coming-soon") {
     return supabaseResponse;
   }
 
@@ -75,6 +94,9 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const closedNotice =
+    pathname === "/login" && request.nextUrl.searchParams.get("closed") === "1";
+
   if (user) {
     const { data: account } = await supabase
       .from("users")
@@ -90,96 +112,32 @@ export async function updateSession(request: NextRequest) {
         });
         return denied;
       }
-      if (!(pathname === "/login" && request.nextUrl.searchParams.get("closed") === "1")) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/login";
-        url.search = "";
-        url.searchParams.set("closed", "1");
-        const redirect = NextResponse.redirect(url);
-        supabaseResponse.cookies.getAll().forEach((cookie) => {
-          redirect.cookies.set(cookie);
-        });
-        return redirect;
-      }
-      return supabaseResponse;
+      const destination = resolveAuthGuardRedirect({
+        pathname,
+        authEnabled,
+        user: null,
+        accountClosed: true,
+        closedNotice,
+      });
+      if (!destination) return supabaseResponse;
+
+      const redirect = NextResponse.redirect(redirectUrl(request, destination, true));
+      supabaseResponse.cookies.getAll().forEach((cookie) => {
+        redirect.cookies.set(cookie);
+      });
+      return redirect;
     }
   }
 
-  // Guest-only routes: redirect confirmed + authenticated users to dashboard
-  const guestOnlyRoutes = ["/login", "/register", "/forgot-password"];
-  const isGuestOnlyRoute = guestOnlyRoutes.some(
-    (route) => pathname === route || pathname.startsWith(route + "/"),
-  );
+  const isGuestOnlyRoute = isGuestOnlyAuthRoute(pathname);
+  const isProtectedRoute = isProtectedAuthRoute(pathname);
+  let role: string | null | undefined;
+  let onboardingRecordExists: boolean | undefined;
 
   if (
-    user &&
-    user.email_confirmed_at &&
-    isGuestOnlyRoute &&
-    shouldEnableAuthentication()
-  ) {
-    const { data: roleData } = await supabase
-      .from("users")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    const role = roleData?.role ?? "user";
-    const url = request.nextUrl.clone();
-    if (isStaffRole(role)) {
-      url.pathname = staffHomePath(role);
-    } else if (role === "owner" || role === "agent") {
-      url.pathname = "/onboarding";
-    } else {
-      url.pathname = "/profile";
-    }
-    return NextResponse.redirect(url);
-  }
-
-  // Protected routes that require authentication
-  const protectedRoutes = [
-    "/admin",
-    "/agent",
-    "/owner",
-    "/profile",
-    "/onboarding",
-  ];
-  const isProtectedRoute = protectedRoutes.some((route) =>
-    pathname.startsWith(route),
-  );
-
-  // Redirect to login if accessing protected routes without auth
-  if (
-    !user &&
-    isProtectedRoute &&
-    !pathname.startsWith("/auth") &&
-    shouldEnableAuthentication()
-  ) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
-  }
-
-  // Email confirmation guard: authenticated but unconfirmed users must
-  // complete email verification before accessing any protected route.
-  if (
-    user &&
-    !user.email_confirmed_at &&
-    isProtectedRoute &&
-    shouldEnableAuthentication()
-  ) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/success";
-    if (user.email) url.searchParams.set("email", user.email);
-    return NextResponse.redirect(url);
-  }
-
-  // Onboarding guard: owner/agent users who haven't completed onboarding
-  // must be redirected to /onboarding before accessing any other protected route.
-  if (
-    user &&
-    isProtectedRoute &&
-    !pathname.startsWith("/onboarding") &&
-    shouldEnableAuthentication()
+    authEnabled &&
+    user?.email_confirmed_at &&
+    (isGuestOnlyRoute || (isProtectedRoute && !pathname.startsWith("/onboarding")))
   ) {
     const { data: userData } = await supabase
       .from("users")
@@ -187,39 +145,38 @@ export async function updateSession(request: NextRequest) {
       .eq("id", user.id)
       .single();
 
-    const role = userData?.role;
+    role = userData?.role ?? null;
 
-    // Connect staff belong in the verification shell, not marketplace /profile.
     if (
-      isStaffRole(role) &&
-      (pathname === "/profile" || pathname.startsWith("/profile/"))
+      (isGuestOnlyRoute || (isProtectedRoute && !pathname.startsWith("/onboarding"))) &&
+      (role === "owner" || role === "agent")
     ) {
-      const url = request.nextUrl.clone();
-      url.pathname = staffHomePath(role);
-      return NextResponse.redirect(url);
-    }
-
-    if (role === "owner" || role === "agent") {
       const table = role === "owner" ? "owners" : "agents";
 
-      const { data: onboardingRecord } = await supabase
+      const { data: onboardingRecord, error: onboardingLookupError } = await supabase
         .from(table)
         .select("id")
         .eq("profile_id", user.id)
-        .single();
-
-      if (!onboardingRecord) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/onboarding";
-        return NextResponse.redirect(url);
-      }
-
-      if (pathname === "/profile" || pathname.startsWith("/profile/")) {
-        const url = request.nextUrl.clone();
-        url.pathname = role === "owner" ? "/owner" : "/agent";
-        return NextResponse.redirect(url);
+        .maybeSingle();
+      if (onboardingLookupError) {
+        console.error("middleware: onboarding record lookup failed", onboardingLookupError);
+      } else {
+        onboardingRecordExists = Boolean(onboardingRecord);
       }
     }
+  }
+
+  const destination = resolveAuthGuardRedirect({
+    pathname,
+    authEnabled,
+    user: user
+      ? { emailConfirmed: Boolean(user.email_confirmed_at), email: user.email }
+      : null,
+    role,
+    onboardingRecordExists,
+  });
+  if (destination) {
+    return NextResponse.redirect(redirectUrl(request, destination));
   }
 
   return supabaseResponse;
