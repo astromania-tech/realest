@@ -53,3 +53,19 @@ test("repository guidance describes the Next.js 16 proxy gate accurately", () =>
   assert.match(copilotGuide, /root `proxy\.ts`/);
   assert.match(copilotGuide, /`lib\/supabase\/middleware\.ts`/);
 });
+
+test("auth guide examples use valid role syntax and declared server data", () => {
+  const authGuide = readFileSync(
+    join(repositoryRoot, ".github/copilot-instructions/04-authentication.md"),
+    "utf8",
+  );
+  assert.match(authGuide, /export type UserRole = 'user' \| 'owner' \| 'agent' \| 'admin'/);
+  assert.match(authGuide, /'\/search': \['user', 'owner', 'agent', 'admin', null\]/);
+  assert.doesNotMatch(authGuide, /'admin'owner/);
+
+  const serverComponentExample = authGuide
+    .split("### Server Component Pattern")[1]
+    ?.split("### Route Handler Authentication")[0];
+  assert.ok(serverComponentExample, "server component example should be present");
+  assert.doesNotMatch(serverComponentExample, /profile\.full_name/);
+});

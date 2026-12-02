@@ -16,7 +16,7 @@ Authentication Layers
 
 ### Role Hierarchy
 ```typescript
-export type UserRole = 'user' | 'owner' 'admin' | 'admin'
+export type UserRole = 'user' | 'owner' | 'agent' | 'admin'
 
 // Role capabilities
 const ROLE_PERMISSIONS = {
@@ -47,12 +47,15 @@ const ROLE_PERMISSIONS = {
 ### Role-Based Route Access
 ```typescript
 // lib/app-mode.ts
-export function canAccessRoute(role: UserRole, path: string): boolean {
-  const routeAccess = {
+type RouteRole = UserRole | null
+
+export function canAccessRoute(role: RouteRole, path: string): boolean {
+  const routeAccess: Record<string, RouteRole[]> = {
     '/admin': ['admin'],
     '/owner': ['owner', 'admin'],
+    '/agent': ['agent', 'admin'],
     '/profile': ['user', 'owner', 'agent', 'admin'],
-    '/search': ['user', 'owner', 'agent', 'admin'owner, null], // Public
+    '/search': ['user', 'owner', 'agent', 'admin', null], // Public
     '/': [null] // Public (unauthenticated)
   }
   
@@ -246,7 +249,7 @@ export default async function OwnerDashboardPage() {
 
   return (
     <div>
-      <h1>Welcome, {profile.full_name}</h1>
+      <h1>Owner dashboard</h1>
       <PropertyList properties={properties} />
     </div>
   )
