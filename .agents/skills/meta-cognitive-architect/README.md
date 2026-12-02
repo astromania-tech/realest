@@ -90,7 +90,7 @@ Requirements:
 - Only role='owner' can access /owner/*
 - Show current user info in header
 - Redirect unauthenticated users to /login
-- Enforce via middleware.ts
+- Enforce shared request checks in `lib/supabase/middleware.ts`, called by the root Next.js 16 entry point `proxy.ts`
 
 Background: Users table has role enum (source of truth)
 ```

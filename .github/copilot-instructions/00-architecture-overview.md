@@ -89,7 +89,7 @@ NEXT_PUBLIC_APP_MODE determines feature availability:
 ```
 
 ### Middleware-Enforced Access Control
-- All routes validated in `lib/supabase/middleware.ts`
+- Next.js 16 calls the root `proxy.ts` entry point, which delegates to `updateSession()` in `lib/supabase/middleware.ts` for app-mode checks and shared session/redirect behavior
 - `isRouteAccessible()` checks current mode
 - Protected routes: `/admin`, `/user`, `/owner`, `/(demo)`
 - Coming-soon mode: Only `/`, `/not-found` accessible
@@ -275,7 +275,7 @@ supabase gen types typescript         # Regenerate types
 ## Anti-Patterns to Avoid
 
 ❌ **Never hardcode colors** - Use CSS variables from `styles/tokens/colors.css`
-❌ **Don't bypass middleware** - All route protection through `middleware.ts`
+❌ **Don't bypass the request gate** - root `proxy.ts` delegates shared checks to `lib/supabase/middleware.ts`; API handlers must still enforce authorization themselves
 ❌ **Avoid 'use client' unless needed** - Default to Server Components
 ❌ **Don't duplicate component wrappers** - Check `components/heroui/` first
 ❌ **Never commit `.env.local`** - Use `.env.example` as template
