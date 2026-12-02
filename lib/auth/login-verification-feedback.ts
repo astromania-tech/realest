@@ -48,7 +48,7 @@ export function verificationResendFeedback(
     type: "success",
     message:
       "Verification link sent. Open it to verify your email and sign in; it will return through /verify.",
-    clearVerificationPrompt: false,
+    clearVerificationPrompt: true,
   };
 }
 

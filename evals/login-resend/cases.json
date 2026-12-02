@@ -4,6 +4,7 @@
     { "id": "unconfirmed-email-offers-resend", "check": "unconfirmed_email_offers_resend" },
     { "id": "wrong-password-hides-resend", "check": "wrong_password_hides_resend" },
     { "id": "hosted-success-is-honest", "check": "hosted_success_is_honest" },
+    { "id": "hosted-success-hides-resend", "check": "hosted_success_clears_resend_prompt" },
     { "id": "local-success-is-honest", "check": "local_success_is_honest" },
     { "id": "resend-failure-never-claims-sent", "check": "resend_failure_never_claims_sent" }
   ]

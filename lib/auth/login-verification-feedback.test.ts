@@ -20,7 +20,7 @@ test("hosted resend success says a verification link was sent", () => {
   assert.equal(feedback.type, "success");
   assert.match(feedback.message, /Verification link sent/);
   assert.match(feedback.message, /\/verify/);
-  assert.equal(feedback.clearVerificationPrompt, false);
+  assert.equal(feedback.clearVerificationPrompt, true);
 });
 
 test("local resend success explicitly says no email was sent and clears the resend prompt", () => {

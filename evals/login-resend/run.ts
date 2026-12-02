@@ -6,6 +6,7 @@ import {
   EMAIL_NOT_CONFIRMED,
   verificationResendFeedback,
 } from "../../lib/auth/login-verification-feedback";
+import { scoreEvalResults } from "./score";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const casesPath = join(ROOT, "evals", "login-resend", "cases.json");
@@ -23,6 +24,8 @@ const checks: Record<string, () => boolean> = {
     const feedback = verificationResendFeedback({ success: true });
     return feedback.type === "success" && /link sent/.test(feedback.message);
   },
+  hosted_success_clears_resend_prompt: () =>
+    verificationResendFeedback({ success: true }).clearVerificationPrompt,
   local_success_is_honest: () => {
     const feedback = verificationResendFeedback({ success: true, localConfirmed: true });
     return feedback.type === "success" && /No email was sent/.test(feedback.message);
@@ -36,13 +39,12 @@ const checks: Record<string, () => boolean> = {
   },
 };
 
-let passed = 0;
-for (const item of spec.cases) {
-  const result = checks[item.check]?.() ?? false;
-  console.log(`${result ? "pass" : "FAIL"}  ${item.id}`);
-  if (result) passed += 1;
-}
+const results = spec.cases.map((item) => {
+  const passed = checks[item.check]?.() ?? false;
+  console.log(`${passed ? "pass" : "FAIL"}  ${item.id}`);
+  return passed;
+});
 
-const score = passed / spec.cases.length;
-console.log(`score ${score} threshold ${spec.threshold}`);
+const { passed, total, score } = scoreEvalResults(results);
+console.log(`${passed}/${total} passed; score ${score} threshold ${spec.threshold}`);
 if (score < spec.threshold) process.exit(1);
