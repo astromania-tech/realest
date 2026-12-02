@@ -65,6 +65,10 @@ NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
+### Request routing and authentication
+
+On Next.js 16, matching requests enter through the root `proxy.ts` file and its named `proxy` export. That entry point delegates to `updateSession()` in `lib/supabase/middleware.ts`, where the request logic lives. For applicable requests, the helper refreshes Supabase sessions and cookies, checks the configured app mode, redirects guests away from sign-in pages when they already have a confirmed session, sends unauthenticated visitors from protected routes to `/login`, blocks unconfirmed users from protected routes, and routes owners or agents without completed onboarding to `/onboarding`. Closed accounts are signed out and sent back to sign-in. API handlers still enforce their own authorization.
+
 To skip Docker and point the app at a hosted project (read/write that project's data):
 
 ```bash

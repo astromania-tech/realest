@@ -15,10 +15,26 @@ import { Input } from "@/components/ui/input";
 import {
   signInWithPassword,
   formatAuthError,
+  resendEmailVerification,
 } from "@/lib/auth";
 import { accountSignInClosed } from "@/lib/auth/account-closed";
-import { isStaffRole, postLoginHomePath, staffHomePath } from "@/lib/auth/roles";
-import { Eye, EyeOff, Mail, Lock, CheckCircle, AlertCircle } from "lucide-react";
+import { loginDestinationPath } from "@/lib/auth/roles";
+import {
+  canResendLoginVerification,
+  EMAIL_NOT_CONFIRMED,
+  EMAIL_NOT_CONFIRMED_MESSAGE,
+  verificationResendFeedback,
+  verificationResendNetworkError,
+} from "@/lib/auth/login-verification-feedback";
+import {
+  Eye,
+  EyeOff,
+  Mail,
+  Lock,
+  CheckCircle,
+  AlertCircle,
+  RefreshCw,
+} from "lucide-react";
 
 function LoginForm() {
   const router = useRouter();
@@ -31,6 +47,12 @@ function LoginForm() {
   });
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [canResendVerification, setCanResendVerification] = useState(false);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     const verified = searchParams.get("verified");
@@ -57,12 +79,17 @@ function LoginForm() {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (error) setError("");
     if (successMessage) setSuccessMessage("");
+    setCanResendVerification(false);
+    setResendFeedback(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError("");
+    setSuccessMessage("");
+    setCanResendVerification(false);
+    setResendFeedback(null);
 
     try {
       const response = await signInWithPassword(
@@ -71,8 +98,12 @@ function LoginForm() {
       );
 
       if (!response.success) {
+        const needsEmailVerification = response.error === EMAIL_NOT_CONFIRMED;
+        setCanResendVerification(canResendLoginVerification(response.error, formData.email));
         setError(
-          formatAuthError(response.error || "An unexpected error occurred"),
+          needsEmailVerification
+            ? EMAIL_NOT_CONFIRMED_MESSAGE
+            : formatAuthError(response.error || "An unexpected error occurred"),
         );
         return;
       }
@@ -96,34 +127,55 @@ function LoginForm() {
           response.user.user_metadata?.user_type ??
           "user";
 
-        if (isStaffRole(role)) {
-          router.push(staffHomePath(role));
-          router.refresh();
-          return;
-        }
-
+        let onboardingRecordExists: boolean | undefined;
         if (role === "owner" || role === "agent") {
           const tableName = role === "owner" ? "owners" : "agents";
-          const { data: onboardingComplete } = await supabase
+          const {
+            data: onboardingComplete,
+            error: onboardingLookupError,
+          } = await supabase
             .from(tableName)
             .select("id")
             .eq("profile_id", response.user.id)
-            .single();
+            .maybeSingle();
 
-          if (!onboardingComplete) {
-            router.push("/onboarding");
-            router.refresh();
+          if (onboardingLookupError) {
+            await supabase.auth.signOut();
+            setError("We couldn't check your account setup. Please try signing in again.");
             return;
           }
+          onboardingRecordExists = Boolean(onboardingComplete);
         }
 
-        router.push(postLoginHomePath(role));
+        router.push(loginDestinationPath(role, onboardingRecordExists));
         router.refresh();
       }
     } catch {
       setError("An unexpected error occurred");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const email = formData.email.trim();
+    if (!email || isResendingVerification) return;
+
+    setIsResendingVerification(true);
+    setResendFeedback(null);
+
+    try {
+      const result = await resendEmailVerification(email);
+      const feedback = verificationResendFeedback(result);
+      if (feedback.clearVerificationPrompt) {
+        setError("");
+        setCanResendVerification(false);
+      }
+      setResendFeedback(feedback);
+    } catch {
+      setResendFeedback(verificationResendNetworkError());
+    } finally {
+      setIsResendingVerification(false);
     }
   };
 
@@ -186,20 +238,74 @@ function LoginForm() {
             </div>
 
             {successMessage && (
-              <div className="text-sm text-success bg-success-50 border border-success-200 rounded-md p-3 flex items-center gap-2">
-                <CheckCircle className="w-4 h-4" />
-                {successMessage}
+              <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className="text-sm text-success bg-success-50 border border-success-200 rounded-md p-3 flex items-start gap-2"
+              >
+                <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{successMessage}</span>
               </div>
             )}
 
             {error && (
-              <div className="flex justify-center items-center gap-2 mt-2 p-3 ">
-                <AlertCircle className="w-4 h-4 text-orange-600 dark:text-orange-400 mt-0.5 shrink-0" />
-                <div className="text-xs text-orange-800 dark:text-orange-200">
-                  <p className="font-medium">
-                    {error}
-                  </p>
-                </div>
+              <div
+                role="alert"
+                aria-live="assertive"
+                aria-atomic="true"
+                className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="font-medium">{error}</p>
+              </div>
+            )}
+
+            {canResendVerification && (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Hosted accounts receive a sign-in link that verifies your email. Local Docker confirms the account without sending email.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full min-h-11"
+                  onClick={handleResendVerification}
+                  disabled={isResendingVerification}
+                  aria-busy={isResendingVerification}
+                >
+                  {isResendingVerification ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
+                      Processing…
+                    </>
+                  ) : (
+                    <>
+                      <Mail className="w-4 h-4 mr-2" aria-hidden="true" />
+                      Resend verification
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
+
+            {resendFeedback && (
+              <div
+                role={resendFeedback.type === "error" ? "alert" : "status"}
+                aria-live={resendFeedback.type === "error" ? "assertive" : "polite"}
+                aria-atomic="true"
+                className={
+                  resendFeedback.type === "error"
+                    ? "rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive flex items-start gap-2"
+                    : "rounded-md border border-success-200 bg-success-50 p-3 text-sm text-success flex items-start gap-2"
+                }
+              >
+                {resendFeedback.type === "error" ? (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <span>{resendFeedback.message}</span>
               </div>
             )}
 
@@ -208,8 +314,17 @@ function LoginForm() {
               variant="default"
               className="w-full"
               disabled={isLoading}
+              aria-busy={isLoading}
+              aria-live="polite"
             >
-              {isLoading ? "Signing in..." : "Sign In"}
+              {isLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
+                  Signing in…
+                </>
+              ) : (
+                "Sign In"
+              )}
             </Button>
           </form>
 

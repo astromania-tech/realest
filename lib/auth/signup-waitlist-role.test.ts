@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { marketplaceSignupRole } from "./marketplace-signup-role.ts";
 import { signupRoleFromChoices } from "./signup-waitlist-role.ts";
+import { resolveAuthGuardRedirect } from "../supabase/auth-guard-redirects.ts";
 
 test("marketplaceSignupRole still clamps staff values", () => {
   assert.equal(marketplaceSignupRole("admin"), "user");
@@ -35,9 +36,21 @@ test("[A-01] signup writes the resolved role onto public.users", () => {
 });
 
 test("finished owner and agent accounts leave the seeker profile", () => {
-  const middleware = readFileSync("lib/supabase/middleware.ts", "utf8");
-  assert.match(middleware, /pathname === "\/profile"/);
-  assert.match(middleware, /role === "owner" \? "\/owner" : "\/agent"/);
+  for (const [role, destination] of [
+    ["owner", "/owner"],
+    ["agent", "/agent"],
+  ] as const) {
+    assert.equal(
+      resolveAuthGuardRedirect({
+        pathname: "/profile",
+        authEnabled: true,
+        user: { emailConfirmed: true },
+        role,
+        onboardingRecordExists: true,
+      }),
+      destination,
+    );
+  }
 });
 
 test("[A-01] register client does not trust public candidateRole", () => {
