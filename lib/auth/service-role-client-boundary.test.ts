@@ -6,8 +6,32 @@ import test from "node:test";
 import * as ts from "typescript";
 
 const SECRET_NAME = "SUPABASE_SERVICE_ROLE_KEY";
+// Shared client-side modules may live in lib, so they are valid boundary roots too.
 const CLIENT_DIRECTORIES = ["app", "components", "lib"];
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+const DECLARATION_FILE_PATTERN = /\.d\.(?:ts|mts|cts)$/;
+
+function scriptKindFor(filePath: string): ts.ScriptKind {
+  switch (path.extname(filePath)) {
+    case ".tsx":
+      return ts.ScriptKind.TSX;
+    case ".jsx":
+      return ts.ScriptKind.JSX;
+    case ".js":
+    case ".mjs":
+    case ".cjs":
+      return ts.ScriptKind.JS;
+    default:
+      return ts.ScriptKind.TS;
+  }
+}
+
+function isRuntimeSourceFile(fileName: string): boolean {
+  return (
+    !DECLARATION_FILE_PATTERN.test(fileName) &&
+    SOURCE_EXTENSIONS.some((extension) => fileName.endsWith(extension))
+  );
+}
 
 function sourceFilesUnder(directory: string): string[] {
   if (!existsSync(directory)) return [];
@@ -17,7 +41,7 @@ function sourceFilesUnder(directory: string): string[] {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       files.push(...sourceFilesUnder(entryPath));
-    } else if (entry.isFile() && /\.(?:ts|tsx)$/.test(entry.name)) {
+    } else if (entry.isFile() && isRuntimeSourceFile(entry.name)) {
       files.push(entryPath);
     }
   }
@@ -26,8 +50,13 @@ function sourceFilesUnder(directory: string): string[] {
 
 function isClientModule(filePath: string): boolean {
   const source = readFileSync(filePath, "utf8");
-  const scriptKind = filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, scriptKind);
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKindFor(filePath),
+  );
   const firstStatement = sourceFile.statements[0];
   return Boolean(
     firstStatement &&
@@ -103,7 +132,12 @@ function resolveLocalImport(rootDir: string, importer: string, specifier: string
 
   for (const candidate of candidates) {
     const relative = path.relative(rootDir, candidate);
-    if (!relative.startsWith("..") && existsSync(candidate) && statSync(candidate).isFile()) {
+    if (
+      !relative.startsWith("..") &&
+      isRuntimeSourceFile(path.basename(candidate)) &&
+      existsSync(candidate) &&
+      statSync(candidate).isFile()
+    ) {
       return candidate;
     }
   }
@@ -127,7 +161,10 @@ function findClientBoundaryViolations(rootDir: string): string[] {
 
       const source = readFileSync(current, "utf8");
       const relativePath = path.relative(absoluteRoot, current).split(path.sep).join("/");
-      const normalizedPath = relativePath.replace(/\.(?:tsx?|jsx?)$/, "");
+      const sourceExtension = SOURCE_EXTENSIONS.find((extension) => relativePath.endsWith(extension));
+      const normalizedPath = sourceExtension
+        ? relativePath.slice(0, -sourceExtension.length)
+        : relativePath;
       const clientPath = path.relative(absoluteRoot, entrypoint).split(path.sep).join("/");
 
       if (normalizedPath === "lib/supabase/service") {
@@ -140,8 +177,13 @@ function findClientBoundaryViolations(rootDir: string): string[] {
         violations.add(`${clientPath} reaches ${relativePath}, which mentions ${SECRET_NAME}`);
       }
 
-      const scriptKind = current.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-      const sourceFile = ts.createSourceFile(current, source, ts.ScriptTarget.Latest, true, scriptKind);
+      const sourceFile = ts.createSourceFile(
+        current,
+        source,
+        ts.ScriptTarget.Latest,
+        true,
+        scriptKindFor(current),
+      );
       for (const specifier of localImportSpecifiers(sourceFile)) {
         const dependency = resolveLocalImport(absoluteRoot, current, specifier);
         if (dependency) pending.push(dependency);
@@ -177,6 +219,39 @@ test("[RMVP-195] a scratch privileged import fails the gate, then passes when re
     assert.ok(findClientBoundaryViolations(rootDir).length > 0);
 
     writeFileSync(clientFile, '"use client";\nexport const safe = true;\n');
+    assert.deepEqual(findClientBoundaryViolations(rootDir), []);
+  });
+});
+
+test("[RMVP-195] JavaScript client entrypoints and dependencies are scanned", () => {
+  withTemporaryWorkspace((rootDir) => {
+    const clientFile = path.join(rootDir, "components", "scratch-client.jsx");
+    const wrapperFile = path.join(rootDir, "lib", "bridge.mjs");
+    const privilegedFile = path.join(rootDir, "lib", "supabase", "service.cjs");
+    mkdirSync(path.dirname(clientFile), { recursive: true });
+    mkdirSync(path.dirname(wrapperFile), { recursive: true });
+    mkdirSync(path.dirname(privilegedFile), { recursive: true });
+    writeFileSync(clientFile, '"use client";\nimport "../lib/bridge.mjs";\n');
+    writeFileSync(wrapperFile, 'import "./supabase/service.cjs";\n');
+    writeFileSync(privilegedFile, `module.exports = process.env.${SECRET_NAME};\n`);
+
+    assert.ok(
+      findClientBoundaryViolations(rootDir).some((violation) =>
+        violation.includes("scratch-client.jsx reaches lib/supabase/service.cjs"),
+      ),
+    );
+  });
+});
+
+test("[RMVP-195] declaration files are not treated as runtime client modules", () => {
+  withTemporaryWorkspace((rootDir) => {
+    const declarationFile = path.join(rootDir, "app", "scratch-client.d.ts");
+    const privilegedFile = path.join(rootDir, "lib", "supabase", "service.ts");
+    mkdirSync(path.dirname(declarationFile), { recursive: true });
+    mkdirSync(path.dirname(privilegedFile), { recursive: true });
+    writeFileSync(declarationFile, '"use client";\nimport "@/lib/supabase/service";\n');
+    writeFileSync(privilegedFile, `export const key = process.env.${SECRET_NAME};\n`);
+
     assert.deepEqual(findClientBoundaryViolations(rootDir), []);
   });
 });

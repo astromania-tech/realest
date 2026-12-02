@@ -14,7 +14,7 @@ fi
 
 service_role_key="${SUPABASE_SERVICE_ROLE_KEY:-}"
 if [[ -z "$service_role_key" && -f .env ]]; then
-  service_role_key="$(node -e 'const fs = require("node:fs"); const { processEnv } = require("@next/env"); processEnv([{ path: ".env", contents: fs.readFileSync(".env", "utf8"), env: {} }], process.cwd(), { info() {}, error() {} }, true); process.stdout.write(process.env.SUPABASE_SERVICE_ROLE_KEY || "");')"
+  service_role_key="$(node --input-type=commonjs -e 'const fs = require("node:fs"); const { processEnv } = require("@next/env"); processEnv([{ path: ".env", contents: fs.readFileSync(".env", "utf8"), env: {} }], process.cwd(), { info() {}, error() {} }, true); process.stdout.write(process.env.SUPABASE_SERVICE_ROLE_KEY || "");')"
 fi
 
 if [[ -z "$service_role_key" ]]; then
