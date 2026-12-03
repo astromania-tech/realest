@@ -54,7 +54,7 @@ export default async function AgentPropertiesPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-heading text-2xl">Manage Properties</h1>
-        <Link href="/agent/properties/new" className="text-primary underline">New Property</Link>
+        <Link href="/listings/new" className="text-primary underline">New Property</Link>
       </div>
       <PropertiesList properties={mappedProperties} />
     </div>

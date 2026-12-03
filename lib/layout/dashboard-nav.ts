@@ -73,7 +73,7 @@ export const ROLE_NAVIGATION: Record<string, RoleNavigation> = {
         items: [
           { href: "/owner", label: "Dashboard", description: "Listings and inquiry summary", icon: Home },
           { href: "/owner/listings", label: "My Listings", description: "All of your properties", icon: Building },
-          { href: "/owner/listings/new", label: "Add Property", description: "Start a new listing flow", icon: Plus },
+          { href: "/listings/new", label: "Add Property", description: "Start a new listing flow", icon: Plus },
           { href: "/owner/identity", label: "Identity", description: "Youverify NIN or BVN before a draft", icon: Shield },
         ],
       },
@@ -95,7 +95,7 @@ export const ROLE_NAVIGATION: Record<string, RoleNavigation> = {
         items: [
           { href: "/agent", label: "Dashboard", description: "Listings and inquiry overview", icon: Home },
           { href: "/agent/properties", label: "My Listings", description: "Properties under your agency", icon: Building },
-          { href: "/agent/properties/new", label: "Add Property", description: "Create a new agent listing", icon: Plus },
+          { href: "/listings/new", label: "Add Property", description: "Create a new agent listing", icon: Plus },
           { href: "/agent/identity", label: "Identity", description: "Youverify CAC before a draft", icon: Shield },
         ],
       },
@@ -201,8 +201,8 @@ export function staffNavItems(role: string | null): DashboardNavItem[] {
 
 const MOBILE_PRIMARY: Record<string, string[]> = {
   user: ["/profile", "/profile/favorites", "/profile/my-inquiries"],
-  owner: ["/owner", "/owner/listings", "/owner/listings/new", "/owner/identity"],
-  agent: ["/agent", "/agent/properties", "/agent/properties/new", "/agent/identity"],
+  owner: ["/owner", "/owner/listings", "/listings/new", "/owner/identity"],
+  agent: ["/agent", "/agent/properties", "/listings/new", "/agent/identity"],
   admin: ["/admin", "/admin/validation", "/admin/validation/field", "/admin/validation/inbox"],
   reviewer: ["/admin/validation", "/admin/validation/field", "/admin/validation/inbox"],
   supervisor: ["/admin/validation/field", "/admin/validation", "/admin/validation/inbox"],

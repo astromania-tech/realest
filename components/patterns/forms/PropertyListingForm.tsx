@@ -16,21 +16,69 @@ import {
 import { isListingIdentityBlock } from "@/lib/kyc/gate";
 import { propertyIdFromSaveResponse } from "@/lib/listings/form-error";
 import { findNipostPlace, nipostAreaLabel, nipostPlaceValue } from "@/lib/postcode/reference";
-import { StatusBadge } from "@/components/ui/status-badge";
 import {
   LoadingSpinner,
   ProgressRing,
 } from "@/components/untitledui/StatusComponents";
-import { usePropertyListingForm } from "@/lib/hooks/usePropertyListingForm";
+import { usePropertyListingForm, type PropertyFormData } from "@/lib/hooks/usePropertyListingForm";
 import { useFileUpload } from "@/lib/hooks/useFileUpload";
 import type { PropertyListingValues } from "@/lib/validations/property";
 
 interface PropertyListingFormProps {
+  role?: "owner" | "agent";
   onSubmit?: (data: PropertyListingValues) => Promise<void>;
   onSaveDraft?: (data: any) => Promise<void>;
   initialData?: any;
   className?: string;
   propertyId?: string;
+}
+
+type ListingFeedback = { kind: "success" | "error"; message: string };
+
+function propertyTypeForApi(type: string): string {
+  const mapping: Record<string, string> = {
+    Apartment: "apartment",
+    Duplex: "duplex",
+    Bungalow: "bungalow",
+    "Boys Quarters (BQ)": "flat",
+    "Self-contained": "self_contained",
+    "Mini Flat": "mini_flat",
+    "Face-me-I-face-you": "room_and_parlor",
+    Mansion: "house",
+    Terrace: "terrace",
+    "Semi-detached": "detached_house",
+    Detached: "detached_house",
+    Penthouse: "penthouse",
+  };
+  return mapping[type] || type.toLowerCase().replace(/\s+/g, "_") || "house";
+}
+
+function listingTypeForApi(purpose: string): string {
+  const listingTypes: Record<string, string> = {
+    rent: "for_rent",
+    sale: "for_sale",
+    lease: "for_lease",
+    shortlet: "short_let",
+    location: "location",
+  };
+  return listingTypes[purpose] || "for_sale";
+}
+
+function draftPayloadFromFormData(formData: PropertyFormData) {
+  const parsedPrice = Number(formData.price);
+
+  return {
+    title: formData.title.trim() || "Untitled draft",
+    property_type: propertyTypeForApi(formData.propertyType),
+    listing_type: listingTypeForApi(formData.purpose),
+    price: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0,
+    price_frequency: formData.purpose === "rent" ? "yearly" : "sale",
+    address: formData.address.trim() || formData.area.trim() || formData.lga.trim() || "Draft address",
+    city: formData.lga.trim() || formData.area.trim() || "Draft location",
+    state: formData.state || undefined,
+    description: formData.description || undefined,
+    status: "draft" as const,
+  };
 }
 
 export function PropertyListingForm({
@@ -39,6 +87,7 @@ export function PropertyListingForm({
   initialData,
   className,
   propertyId,
+  role,
 }: PropertyListingFormProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 6;
@@ -47,9 +96,13 @@ export function PropertyListingForm({
   const [nipostLgas, setNipostLgas] = useState<Array<{ code: string; name: string | null }>>([]);
   const [nipostState, setNipostState] = useState<{ stateCode: string; stateName: string | null } | null>(null);
   const [identityOpen, setIdentityOpen] = useState(false);
+  const [isDraftSaving, setIsDraftSaving] = useState(false);
+  const [isPublished, setIsPublished] = useState(false);
+  const [feedback, setFeedback] = useState<ListingFeedback | null>(null);
   const draftCreateStarted = React.useRef(false);
   const pathname = usePathname();
-  const identityHref = pathname.startsWith("/agent") ? "/agent/identity" : "/owner/identity";
+  const formRole = role ?? (pathname.startsWith("/agent") ? "agent" : "owner");
+  const identityHref = formRole === "agent" ? "/agent/identity" : "/owner/identity";
 
   // Use custom form hook with validation
   const {
@@ -141,7 +194,7 @@ export function PropertyListingForm({
       setIdentityOpen(true);
       return;
     }
-    alert(message);
+    setFeedback({ kind: "error", message });
   };
 
   // Create draft property when user reaches Step 5 (images) or Step 6 (documents)
@@ -153,33 +206,16 @@ export function PropertyListingForm({
       setIsDraftCreating(true);
       try {
         // Use transform function to map property type correctly
-        const mapPropertyType = (type: string) => {
-          const mapping: Record<string, string> = {
-            'Apartment': 'apartment',
-            'Duplex': 'duplex',
-            'Bungalow': 'bungalow',
-            'Boys Quarters (BQ)': 'flat',
-            'Self-contained': 'self_contained',
-            'Mini Flat': 'mini_flat',
-            'Face-me-I-face-you': 'room_and_parlor',
-            'Mansion': 'house',
-            'Terrace': 'terrace',
-            'Semi-detached': 'detached_house',
-            'Detached': 'detached_house',
-            'Penthouse': 'penthouse',
-          };
-          return mapping[type] || type.toLowerCase().replace(/\s+/g, '_');
-        };
-
         const response = await fetch('/api/properties', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             // Minimal required fields for draft (propertyDraftSchema)
-            title: formData.title || 'Draft Property',
-            property_type: mapPropertyType(formData.propertyType) || 'house',
-            listing_type: formData.purpose === 'rent' ? 'for_rent' : 'for_sale',
+            title: formData.title.trim() || 'Draft Property',
+            property_type: propertyTypeForApi(formData.propertyType),
+            listing_type: listingTypeForApi(formData.purpose),
             price: Number(formData.price) || 0,
+            price_frequency: formData.purpose === 'rent' ? 'yearly' : 'sale',
             address: formData.address || 'Draft Address',
             city: formData.lga || formData.area || 'Lagos',
             
@@ -197,6 +233,7 @@ export function PropertyListingForm({
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           const message = typeof body.error === "string" ? body.error : "Failed to create draft property";
+          draftCreateStarted.current = false;
           showListingSaveFailure(response.status, message);
           return;
         }
@@ -210,7 +247,11 @@ export function PropertyListingForm({
         localStorage.setItem('draftPropertyId', property.id);
       } catch (error) {
         console.error('Failed to create draft property:', error);
-        alert(error instanceof Error ? error.message : "Unable to save property draft. Please check your internet connection and try again.");
+        draftCreateStarted.current = false;
+        setFeedback({
+          kind: "error",
+          message: error instanceof Error ? error.message : "Unable to save property draft. Please check your internet connection and try again.",
+        });
       } finally {
         setIsDraftCreating(false);
       }
@@ -357,8 +398,10 @@ export function PropertyListingForm({
 
   const kitchenTypes = ["built_in", "separate", "none"];
 
+  const needsDraftBeforeFiles = currentStep >= 5 && !draftPropertyId && !propertyId;
+
   const nextStep = () => {
-    if (currentStep < totalSteps) {
+    if (currentStep < totalSteps && !isDraftCreating && !needsDraftBeforeFiles) {
       setCurrentStep(currentStep + 1);
     }
   };
@@ -370,9 +413,53 @@ export function PropertyListingForm({
   };
 
   const handleFormSubmit = async (isDraft = false) => {
+    setFeedback(null);
+
+    if (isDraft) {
+      setIsDraftSaving(true);
+      try {
+        if (onSaveDraft) {
+          await onSaveDraft(formData);
+        } else {
+          const response = await fetch(
+            draftPropertyId ? `/api/properties/${draftPropertyId}` : "/api/properties",
+            {
+              method: draftPropertyId ? "PUT" : "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(draftPayloadFromFormData(formData)),
+            },
+          );
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            const message = typeof body.error === "string" ? body.error : "Failed to save property draft";
+            if (isListingIdentityBlock(response.status, message)) {
+              setIdentityOpen(true);
+              return;
+            }
+            throw new Error(message);
+          }
+
+          const savedDraftId = propertyIdFromSaveResponse(body, draftPropertyId);
+          if (!savedDraftId) throw new Error("The draft was saved without a property ID");
+          setDraftPropertyId(savedDraftId);
+          localStorage.setItem("draftPropertyId", savedDraftId);
+        }
+
+        setFeedback({ kind: "success", message: "Draft saved." });
+      } catch (error) {
+        setFeedback({
+          kind: "error",
+          message: error instanceof Error ? error.message : "Unable to save the draft. Please try again.",
+        });
+      } finally {
+        setIsDraftSaving(false);
+      }
+      return;
+    }
+
     try {
       // Step 1: Validate and prepare property data
-      const validatedData = await submitForm(isDraft);
+      const validatedData = await submitForm(false);
       if (!validatedData) return; // Validation failed
 
       // Step 2: Update draft property or create new one
@@ -477,13 +564,14 @@ export function PropertyListingForm({
 
       // Success - clear draft from localStorage
       localStorage.removeItem('draftPropertyId');
-      console.log('Property published successfully:', newPropertyId);
+      setIsPublished(true);
+      setFeedback({ kind: "success", message: "Listing submitted. It is pending review before publication." });
     } catch (error) {
       console.error('Property submission error:', error);
       // Error is already handled by submitForm for validation errors
       // This catches API errors
       if (error instanceof Error) {
-        alert(`Failed to publish property: ${error.message}`);
+        setFeedback({ kind: "error", message: `Failed to publish property: ${error.message}` });
       }
     }
   };
@@ -1619,6 +1707,29 @@ export function PropertyListingForm({
         </div>
       </div>
 
+      {feedback && (
+        <div
+          className={cn(
+            "mb-6 rounded-lg border p-4 text-sm",
+            feedback.kind === "success"
+              ? "border-emerald-600/40 bg-emerald-600/10 text-foreground"
+              : "border-destructive/40 bg-destructive/10 text-destructive",
+          )}
+          role={feedback.kind === "error" ? "alert" : "status"}
+          aria-live={feedback.kind === "error" ? "assertive" : "polite"}
+        >
+          <p>{feedback.message}</p>
+          {isPublished && role && (
+            <Link
+              className="mt-2 inline-block font-semibold underline"
+              href={role === "agent" ? "/agent/properties" : "/owner/listings"}
+            >
+              View my listings
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* Form Content */}
       <div className="bg-card border border-border rounded-xl p-8 mb-8">
         {renderStepContent()}
@@ -1638,21 +1749,26 @@ export function PropertyListingForm({
           <RealEstButton
             variant="ghost"
             onClick={() => handleFormSubmit(true)}
-            isLoading={isSubmitting}
+            isLoading={isSubmitting || isDraftSaving || isDraftCreating}
+            disabled={isPublished || isDraftCreating}
           >
             Save Draft
           </RealEstButton>
 
           {currentStep < totalSteps ? (
-            <RealEstButton variant="neon" onClick={nextStep}>
-              Next →
+          <RealEstButton
+            variant="neon"
+            onClick={nextStep}
+            disabled={isDraftCreating || needsDraftBeforeFiles}
+          >
+            {isDraftCreating || needsDraftBeforeFiles ? "Preparing draft..." : "Next →"}
             </RealEstButton>
           ) : (
             <RealEstButton
               variant="neon"
               onClick={() => handleFormSubmit(false)}
               isLoading={isSubmitting}
-              disabled={!isValid && !isSubmitting}
+              disabled={isPublished || (!isValid && !isSubmitting)}
             >
               {isSubmitting ? "Publishing..." : "Publish Listing"}
             </RealEstButton>
