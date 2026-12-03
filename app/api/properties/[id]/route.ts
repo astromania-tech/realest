@@ -1,11 +1,13 @@
 // realest/app/api/properties/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { isPublicListing, propertyForViewer } from "@/lib/listings/public-listing";
+import { canManageListing } from "@/lib/listings/property-access";
 import { 
-  propertyListingSchema, 
+  propertyDraftUpdateSchema,
+  propertyListingUpdateSchema,
   propertyDetailsSchema 
 } from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
@@ -19,7 +21,7 @@ const propertyIdSchema = z.string().uuid("Invalid property ID");
 export const openApiGET: OpenApiMetadata = {
   method: 'get',
   summary: 'Get property details',
-  description: 'Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record.',
+  description: 'Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record; an assigned agent may view their listing without owner contact details.',
   tags: ['Properties'],
   parameters: [
     {
@@ -102,6 +104,7 @@ export async function GET(
         select: {
           id: true,
           owner_id: true,
+          agent_id: true,
           status: true,
           verification_status: true,
         },
@@ -113,10 +116,15 @@ export async function GET(
     }
 
     let isOwner = false;
+    let isAgent = false;
     let isAdmin = false;
     if (user) {
-      const [ownerRecord, userRow] = await Promise.all([
+      const [ownerRecord, agentRecord, userRow] = await Promise.all([
         prisma.owners.findUnique({
+          where: { profile_id: user.id },
+          select: { id: true },
+        }),
+        prisma.agents.findFirst({
           where: { profile_id: user.id },
           select: { id: true },
         }),
@@ -126,11 +134,13 @@ export async function GET(
         }),
       ]);
       isOwner = ownerRecord !== null && lite.owner_id === ownerRecord.id;
+      isAgent = agentRecord !== null && lite.agent_id === agentRecord.id;
       isAdmin = userRow?.role === "admin";
     }
 
+    const canViewListing = isOwner || isAgent || isAdmin;
     const privateViewer = isOwner || isAdmin;
-    if (!privateViewer && !isPublicListing(lite)) {
+    if (!canViewListing && !isPublicListing(lite)) {
       return NextResponse.json({ error: "Property not available" }, { status: 404 });
     }
 
@@ -218,7 +228,7 @@ export async function GET(
 }
 
 // Use partial schemas for updates (all fields optional)
-const updatePropertySchema = propertyListingSchema.partial();
+const updatePropertySchema = propertyListingUpdateSchema;
 const updatePropertyDetailsSchema = propertyDetailsSchema.partial();
 
 /**
@@ -254,7 +264,7 @@ export const openApiPUT: OpenApiMetadata = {
             bedrooms: { type: 'integer' },
             bathrooms: { type: 'integer' },
           },
-          'x-source': '@/lib/validations/property.ts → propertyListingSchema (partial)',
+          'x-source': '@/lib/validations/property.ts → propertyListingUpdateSchema',
         },
       },
     },
@@ -301,13 +311,12 @@ export const openApiPUT: OpenApiMetadata = {
   },
 }
 
-// PUT /api/properties/[id] - Update property (owner only, pre-verification)
+// PUT /api/properties/[id] - Update property (owner or assigned agent, pre-verification)
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -327,7 +336,14 @@ export async function PUT(
     });
 
     const ownerRecordPut = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
-    if (!property || !ownerRecordPut || property.owner_id !== ownerRecordPut.id) {
+    const agentRecordPut = await prisma.agents.findFirst({
+      where: { profile_id: user.id },
+      select: { id: true },
+    });
+    if (!property || !canManageListing(property, {
+      ownerId: ownerRecordPut?.id ?? null,
+      agentId: agentRecordPut?.id ?? null,
+    })) {
       return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
     }
 
@@ -339,16 +355,20 @@ export async function PUT(
     }
 
     const body = await request.json();
-    const validatedPropertyData = updatePropertySchema.parse(body);
+    const isDraft = body.status === "draft";
+    const validatedPropertyData = isDraft
+      ? propertyDraftUpdateSchema.parse(body)
+      : updatePropertySchema.parse(body);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
 
     // Update root property fields
     const propertyFields = Object.keys(validatedPropertyData).filter(key => !["images", "documents"].includes(key));
     let updatedProperty: any = property;
     if (propertyFields.length > 0) {
+      const { listing_source: _listingSource, ...fieldsToUpdate } = validatedPropertyData;
       updatedProperty = await prisma.properties.update({
         where: { id },
-        data: { ...validatedPropertyData as any, updated_at: new Date() },
+        data: { ...fieldsToUpdate as any, updated_at: new Date() },
       });
     }
 
@@ -441,7 +461,6 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {

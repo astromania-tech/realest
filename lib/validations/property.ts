@@ -136,6 +136,11 @@ export const propertyListingSchema = z.object({
   documents: z.array(z.any()).optional(),
 });
 
+/** Client updates may change listing details, but verification outcomes are server-owned. */
+export const propertyListingUpdateSchema = propertyListingSchema
+  .partial()
+  .omit({ verification_status: true });
+
 export const propertyDetailsSchema = z.object({
   parking_spaces: z.coerce.number().int().min(0).optional(),
   has_pool: z.boolean().optional(),
@@ -195,6 +200,9 @@ export const propertyDraftSchema = z.object({
   images: z.array(z.string()).optional(),
   documents: z.array(z.any()).optional(),
 });
+
+/** Draft edits must not reset or forge a server-owned verification outcome. */
+export const propertyDraftUpdateSchema = propertyDraftSchema.omit({ verification_status: true });
 
 export type PropertyDraftValues = z.infer<typeof propertyDraftSchema>;
 
