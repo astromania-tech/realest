@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { parseCoordinateInput } from "@/lib/validations/property";
 import { RealEstButton } from "@/components/heroui/RealEstButton";
 import {
   Dialog,
@@ -186,8 +187,8 @@ export function PropertyListingForm({
             // Optional fields (can be empty for draft)
             description: formData.description || '',
             state: formData.state || '',
-            latitude: parseFloat(formData.coordinates?.lat) || undefined,
-            longitude: parseFloat(formData.coordinates?.lng) || undefined,
+            latitude: parseCoordinateInput(formData.coordinates?.lat),
+            longitude: parseCoordinateInput(formData.coordinates?.lng),
             country: 'NG',
             
             status: 'draft',

@@ -6,7 +6,11 @@ import { z } from "zod";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { assertListingKyc } from "@/lib/kyc/store";
 import { publicListingWhere } from "@/lib/listings/public-listing";
-import { propertyListingSchema, propertyDraftSchema, propertyDetailsSchema } from "@/lib/validations/property";
+import {
+  propertyListingSchema,
+  propertyDraftSchema,
+  propertyDetailsSchema,
+} from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 import { zodToSchema } from "@/lib/openapi/zod-to-schema";
 import { consumeRateLimit } from "@/lib/http/rate-limit";
@@ -395,7 +399,9 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const isDraft = body.status === "draft";
-    const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
+    const validatedData = isDraft
+      ? propertyDraftSchema.parse(body)
+      : propertyListingSchema.parse(body);
     const nextStatus = isDraft ? "draft" : "pending_ml_validation";
 
     let postalCode = validatedData.postal_code;
