@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   canManageListingMedia,
+  deleteListingMediaRecordBeforeStorage,
   isValidPropertyMediaSize,
   mediaTypeForMimeType,
   PROPERTY_MEDIA_MAX_FILE_SIZE,
@@ -127,4 +128,57 @@ test("featured media writes lock the property row before changing featured flags
   assert.ok(uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.create"));
   assert.match(featureTransaction, /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{authorized\.propertyId\}::uuid FOR UPDATE`/);
   assert.ok(featureTransaction.indexOf("FOR UPDATE") < featureTransaction.indexOf("tx.property_media.updateMany"));
+});
+
+test("media deletion removes the database row before cleaning up storage", async () => {
+  const steps: string[] = [];
+  const result = await deleteListingMediaRecordBeforeStorage({
+    deleteRecord: async () => { steps.push("database"); return 1; },
+    removeStorageObject: async () => { steps.push("storage"); return { error: null }; },
+  });
+
+  assert.deepEqual(steps, ["database", "storage"]);
+  assert.deepEqual(result, { kind: "deleted" });
+});
+
+test("a missing media row does not delete a storage object", async () => {
+  let storageCalled = false;
+  const result = await deleteListingMediaRecordBeforeStorage({
+    deleteRecord: async () => 0,
+    removeStorageObject: async () => { storageCalled = true; return { error: null }; },
+  });
+
+  assert.equal(storageCalled, false);
+  assert.deepEqual(result, { kind: "not_found" });
+});
+
+test("storage cleanup failure is reported after removing the listing record", async () => {
+  const steps: string[] = [];
+  const storageError = new Error("storage unavailable");
+  const result = await deleteListingMediaRecordBeforeStorage({
+    deleteRecord: async () => { steps.push("database"); return 1; },
+    removeStorageObject: async () => { steps.push("storage"); return { error: storageError }; },
+  });
+
+  assert.deepEqual(steps, ["database", "storage"]);
+  assert.equal(result.kind, "storage_cleanup_failed");
+  if (result.kind === "storage_cleanup_failed") assert.equal(result.error, storageError);
+});
+
+test("a failed database delete leaves the storage object untouched", async () => {
+  let storageCalled = false;
+  await assert.rejects(
+    deleteListingMediaRecordBeforeStorage({
+      deleteRecord: async () => { throw new Error("database unavailable"); },
+      removeStorageObject: async () => { storageCalled = true; return { error: null }; },
+    }),
+    /database unavailable/,
+  );
+  assert.equal(storageCalled, false);
+});
+
+test("media deletion UI shows a warning when storage cleanup is incomplete", () => {
+  const page = readFileSync("app/(dashboard)/owner/listings/[id]/media/page.tsx", "utf8");
+  assert.match(page, /body\.storageCleanupWarning/);
+  assert.ok(page.includes('"Media deleted. " + body.storageCleanupWarning'));
 });

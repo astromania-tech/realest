@@ -56,6 +56,29 @@ export function propertyMediaAccessWhere(role: string, userId: string, propertyI
   return null;
 }
 
+export type ListingMediaDeleteResult =
+  | { kind: "not_found" }
+  | { kind: "deleted" }
+  | { kind: "storage_cleanup_failed"; error: unknown };
+
+/** Delete the visible DB record first, then clean up its storage object. */
+export async function deleteListingMediaRecordBeforeStorage(input: {
+  deleteRecord: () => Promise<number>;
+  removeStorageObject: () => Promise<{ error: unknown | null }>;
+}): Promise<ListingMediaDeleteResult> {
+  const deletedCount = await input.deleteRecord();
+  if (deletedCount !== 1) return { kind: "not_found" };
+
+  try {
+    const { error } = await input.removeStorageObject();
+    if (error) return { kind: "storage_cleanup_failed", error };
+  } catch (error) {
+    return { kind: "storage_cleanup_failed", error };
+  }
+
+  return { kind: "deleted" };
+}
+
 /** Return the storage object path only for this bucket and this property's folder. */
 export function propertyMediaStoragePath(
   mediaUrl: string,

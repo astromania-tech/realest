@@ -198,9 +198,14 @@ export default function ListingMediaPage() {
     setNotice(null);
     try {
       const response = await fetch(`/api/dashboard/listings/${propertyId}/media/${item.id}`, { method: "DELETE" });
-      if (!response.ok) throw new Error(await responseMessage(response, "Could not delete this media."));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.error === "string" ? body.error : "Could not delete this media.");
+      }
       await refresh();
-      setNotice("Media deleted.");
+      setNotice(typeof body.storageCleanupWarning === "string"
+        ? "Media deleted. " + body.storageCleanupWarning
+        : "Media deleted.");
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : "Could not delete this media.");
     } finally {

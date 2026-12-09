@@ -5,6 +5,7 @@ import { getAuthUser } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
   canManageListingMedia,
+  deleteListingMediaRecordBeforeStorage,
   propertyMediaAccessWhere,
   propertyMediaStoragePath,
 } from "@/lib/listings/media-management";
@@ -53,7 +54,7 @@ export const openApiDELETE: OpenApiMetadata = {
     { name: "mediaId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
   ],
   responses: {
-    "200": { description: "Media deleted" },
+    "200": { description: "Media deleted. A storage cleanup warning is included if the file could not be removed." },
     "400": { description: "Listing is not editable" },
     "401": { description: "Unauthorized" },
     "404": { description: "Listing or media not found" },
@@ -173,22 +174,35 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       bucketUrl,
       authorized.propertyId,
     );
-    if (storagePath) {
-      const { error: storageError } = await storage.remove([storagePath]);
-      if (storageError) {
-        console.error("Failed to delete property media from storage:", storageError);
-        return NextResponse.json({ error: "Failed to delete media file" }, { status: 502 });
-      }
-    }
-
-    const deleted = await prisma.property_media.deleteMany({
-      where: { id: authorized.mediaId, property_id: authorized.propertyId },
+    const deletion = await deleteListingMediaRecordBeforeStorage({
+      deleteRecord: async () => {
+        const deleted = await prisma.property_media.deleteMany({
+          where: { id: authorized.mediaId, property_id: authorized.propertyId },
+        });
+        return deleted.count;
+      },
+      removeStorageObject: async () => storagePath
+        ? storage.remove([storagePath])
+        : { error: null },
     });
-    if (deleted.count !== 1) {
+    if (deletion.kind === "not_found") {
       return NextResponse.json({ error: "Property or media not found" }, { status: 404 });
     }
 
     await queueTrustRead(authorized.propertyId, authorized.userId);
+    if (deletion.kind === "storage_cleanup_failed") {
+      console.error("Media record was deleted but storage cleanup failed:", {
+        propertyId: authorized.propertyId,
+        mediaId: authorized.mediaId,
+        storagePath,
+        error: deletion.error,
+      });
+      return NextResponse.json({
+        message: "Media deleted",
+        storageCleanupWarning: "The listing entry was removed, but its storage file could not be deleted.",
+      });
+    }
+
     return NextResponse.json({ message: "Media deleted" });
   } catch (error) {
     console.error("Failed to delete property media:", error);

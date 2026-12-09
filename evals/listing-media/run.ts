@@ -66,6 +66,20 @@ const checks: Record<string, () => boolean> = {
     Boolean(openApi.paths["/api/dashboard/listings/{id}/media/{mediaId}"]?.delete) &&
     /createClient\(\)/.test(uploadUtils) &&
     /\$\{input\.user_id\}\/\$\{input\.property_id\}/.test(uploadUtils),
+  database_failure_preserves_storage: () => {
+    const deletionHelper = source("lib/listings/media-management.ts");
+    const databaseDelete = deletionHelper.indexOf("const deletedCount = await input.deleteRecord();");
+    const storageDelete = deletionHelper.indexOf("await input.removeStorageObject()");
+    return databaseDelete !== -1 && storageDelete > databaseDelete &&
+      itemRoute.includes("storageCleanupWarning:") &&
+      !itemRoute.includes("{ status: 502 }");
+  },
+  delete_ordering: () => {
+    const deletionHelper = source("lib/listings/media-management.ts");
+    const databaseDelete = deletionHelper.indexOf("const deletedCount = await input.deleteRecord();");
+    const storageDelete = deletionHelper.indexOf("await input.removeStorageObject()");
+    return databaseDelete !== -1 && storageDelete > databaseDelete;
+  },
   featured_write_serialization: () => {
     const uploadTransaction = uploadRoute.slice(uploadRoute.indexOf("mediaRecord = await prisma.$transaction"));
     const featureTransaction = itemRoute.slice(itemRoute.indexOf("await prisma.$transaction(async (tx) =>"));
@@ -75,6 +89,9 @@ const checks: Record<string, () => boolean> = {
       /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{authorized\.propertyId\}::uuid FOR UPDATE`/.test(featureTransaction) &&
       featureTransaction.indexOf("FOR UPDATE") < featureTransaction.indexOf("tx.property_media.updateMany");
   },
+  cleanup_warning_reaches_user: () =>
+    page.includes("body.storageCleanupWarning") &&
+    page.includes('"Media deleted. " + body.storageCleanupWarning'),
   real_ui_flow: () =>
     /\/api\/dashboard\/listings\/\$\{propertyId\}\/media/.test(page) &&
     /\/api\/dashboard\/listings\/\$\{propertyId\}\/media\/\$\{mediaId\}/.test(page) &&
@@ -88,7 +105,7 @@ const checks: Record<string, () => boolean> = {
 
 const results = spec.cases.map(({ id, check }) => {
   const passed = checks[check]?.() ?? false;
-  console.log(`${passed ? "pass" : "FAIL"}  ${id}`);
+  console.log((passed ? "pass" : "FAIL") + "  " + id);
   return passed;
 });
 const result = scoreEvalResults(results);

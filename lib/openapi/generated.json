@@ -6729,7 +6729,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Media deleted"
+            "description": "Media deleted. A storage cleanup warning is included if the file could not be removed."
           },
           "400": {
             "description": "Listing is not editable"
