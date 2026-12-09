@@ -41,7 +41,10 @@ for (const item of cases) {
           const dashboardRoute = readFileSync(join(here, "../../app/api/dashboard/listings/[id]/route.ts"), "utf8");
           return [propertyRoute, dashboardRoute].every((route) =>
             route.includes("listingPinUpdateKind(") && route.includes('pinUpdate === "clear"')
-          ) && propertyRoute.includes("nullable().optional()");
+          ) &&
+            propertyRoute.includes('const bodyForValidation = pinUpdate === "clear"') &&
+            propertyRoute.includes("latitude: undefined, longitude: undefined") &&
+            propertyRoute.includes('pinUpdate === "clear" || locationChanged');
         })();
 
   if (item.hasRequestedPin && actual && !hasValidListingPin(item.latitude, item.longitude)) {

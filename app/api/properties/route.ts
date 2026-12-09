@@ -7,7 +7,11 @@ import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { assertListingKyc } from "@/lib/kyc/store";
 import { publicListingWhere } from "@/lib/listings/public-listing";
 import { hasValidListingPin, hasValidOptionalListingPin } from "@/lib/listings/location-pin";
-import { propertyListingSchema, propertyDraftSchema, propertyDetailsSchema } from "@/lib/validations/property";
+import {
+  propertyListingSchema,
+  propertyDraftSchema,
+  propertyDetailsSchema,
+} from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 import { consumeRateLimit } from "@/lib/http/rate-limit";
 import { lookupNipostPostcode } from "@/lib/postcode/nipost";

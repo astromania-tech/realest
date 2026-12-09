@@ -12,7 +12,7 @@ import {
 const agentHrefs = [
   "/agent",
   "/agent/properties",
-  "/agent/properties/new",
+  "/listings/new",
   "/agent/identity",
 ];
 
@@ -23,8 +23,8 @@ test("agent dashboard is only active on the workspace root", () => {
 });
 
 test("add property wins over my listings on the new listing path", () => {
-  assert.equal(isDashboardNavActive("/agent/properties/new", "/agent/properties/new", agentHrefs), true);
-  assert.equal(isDashboardNavActive("/agent/properties/new", "/agent/properties", agentHrefs), false);
+  assert.equal(isDashboardNavActive("/listings/new", "/listings/new", agentHrefs), true);
+  assert.equal(isDashboardNavActive("/listings/new", "/agent/properties", agentHrefs), false);
 });
 
 test("identity stays alone on the identity path", () => {
@@ -48,7 +48,7 @@ test("small screens get primary bottom tabs and the rest under More", () => {
   assert.deepEqual(primary, [
     "/agent",
     "/agent/properties",
-    "/agent/properties/new",
+    "/listings/new",
     "/agent/identity",
   ]);
   assert.equal(more.length, 0);

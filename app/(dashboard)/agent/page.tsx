@@ -198,7 +198,7 @@ export default function AgentDashboardPage() {
                 {agent?.agency_name} • License: {agent?.license_number}
               </p>
             </div>
-            <Link href="/agent/list-property" className="shrink-0">
+            <Link href="/listings/new" className="shrink-0">
               <Button variant="accent" className="font-semibold w-full sm:w-auto">
                 <Plus className="w-5 h-5" />
                 List Property
@@ -303,7 +303,7 @@ export default function AgentDashboardPage() {
                   <p className="text-muted-foreground mb-4">
                     No properties listed yet.
                   </p>
-                  <Link href="/agent/list-property">
+                  <Link href="/listings/new">
                     <Button variant="outline">
                       List Your First Property
                     </Button>
@@ -390,7 +390,7 @@ export default function AgentDashboardPage() {
           </CardHeader>
           <CardContent className="py-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Link href="/agent/list-property" className="block">
+              <Link href="/listings/new" className="block">
                 <Button variant="default" className="w-full font-semibold">
                   List New Property
                 </Button>
