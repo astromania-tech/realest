@@ -20,7 +20,7 @@ export function PropertiesList({ properties }: { properties: PropertyListItem[] 
         <Card className="p-6">
           <p className="text-muted-foreground">No properties yet. Create your first listing.</p>
           <div className="mt-4">
-            <Link className="text-primary underline" href="/agent/properties/new">Create Property</Link>
+            <Link className="text-primary underline" href="/listings/new">Create Property</Link>
           </div>
         </Card>
       </div>
