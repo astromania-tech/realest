@@ -9,7 +9,7 @@ import {
   propertyDetailsSchema 
 } from "@/lib/validations/property";
 import {
-  hasValidOptionalListingPin,
+  listingPinUpdateKind,
   hasValidPinAfterUpdate,
   listingLocationChanged,
 } from "@/lib/listings/location-pin";
@@ -223,7 +223,10 @@ export async function GET(
 }
 
 // Use partial schemas for updates (all fields optional)
-const updatePropertySchema = propertyListingSchema.partial();
+const updatePropertySchema = propertyListingSchema.partial().extend({
+  latitude: z.coerce.number().min(-90).max(90).nullable().optional(),
+  longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+});
 const updatePropertyDetailsSchema = propertyDetailsSchema.partial();
 
 /**
@@ -356,9 +359,16 @@ export async function PUT(
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Invalid property update" }, { status: 400 });
     }
-    const hasRequestedPin = Object.prototype.hasOwnProperty.call(body, "latitude") ||
-      Object.prototype.hasOwnProperty.call(body, "longitude");
-    if (!hasValidOptionalListingPin(body.latitude, body.longitude)) {
+    const hasLatitudeField = Object.prototype.hasOwnProperty.call(body, "latitude");
+    const hasLongitudeField = Object.prototype.hasOwnProperty.call(body, "longitude");
+    const pinUpdate = listingPinUpdateKind(
+      body.latitude,
+      body.longitude,
+      hasLatitudeField,
+      hasLongitudeField,
+    );
+    const hasRequestedPin = pinUpdate === "set";
+    if (pinUpdate === "invalid") {
       return NextResponse.json(
         { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
         { status: 422 },
@@ -390,9 +400,9 @@ export async function PUT(
         where: { id },
         data: {
           ...validatedPropertyData as any,
-          ...(hasRequestedPin
+          ...(pinUpdate === "set"
             ? { latitude: validatedPropertyData.latitude, longitude: validatedPropertyData.longitude }
-            : locationChanged
+            : pinUpdate === "clear" || locationChanged
               ? { latitude: null, longitude: null }
               : {}),
           updated_at: new Date(),

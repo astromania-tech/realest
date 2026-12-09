@@ -1,5 +1,5 @@
 [
-  { "id": "draft-can-omit-pin", "mode": "draft", "latitude": null, "longitude": null, "expected": true },
+  { "id": "draft-can-clear-pin-with-null-pair", "mode": "draft", "latitude": null, "longitude": null, "expected": true },
   { "id": "draft-rejects-00-sentinel", "mode": "draft", "latitude": 0, "longitude": 0, "expected": false },
   { "id": "owner-submit-rejects-missing-pin", "mode": "submit", "role": "owner", "locationChanged": false, "expected": false },
   { "id": "agent-submit-rejects-missing-pin", "mode": "submit", "role": "agent", "locationChanged": false, "expected": false },
@@ -7,5 +7,8 @@
   { "id": "submit-accepts-confirmed-geocode", "mode": "submit", "latitude": 6.43, "longitude": 3.42, "hasRequestedPin": true, "locationChanged": true, "expected": true },
   { "id": "submit-rejects-omitted-pin-even-if-stored", "mode": "submit", "latitude": 6.43, "longitude": 3.42, "locationChanged": false, "expected": false },
   { "id": "submit-rejects-partial-pin", "mode": "submit", "latitude": 6.43, "longitude": null, "hasRequestedPin": true, "expected": false },
-  { "id": "submit-rejects-out-of-range-pin", "mode": "submit", "latitude": 91, "longitude": 3.42, "hasRequestedPin": true, "expected": false }
+  { "id": "submit-rejects-out-of-range-pin", "mode": "submit", "latitude": 91, "longitude": 3.42, "hasRequestedPin": true, "expected": false },
+  { "id": "draft-omits-pin-without-coordinate-fields", "mode": "draft", "expected": true },
+  { "id": "draft-rejects-partial-null-coordinate", "mode": "draft", "latitude": null, "longitude": 3.4, "expected": false },
+  { "id": "routes-preserve-explicit-clear-without-null-coercion", "mode": "route_contract", "expected": true }
 ]

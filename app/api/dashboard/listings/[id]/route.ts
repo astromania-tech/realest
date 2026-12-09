@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertListingKyc } from "@/lib/kyc/store";
 import {
-  hasValidOptionalListingPin,
+  listingPinUpdateKind,
   hasValidPinAfterUpdate,
   listingLocationChanged,
 } from "@/lib/listings/location-pin";
@@ -186,9 +186,16 @@ export async function PUT(request: Request, { params }: RouteParams) {
     if (!updates || typeof updates !== "object" || Array.isArray(updates)) {
       return NextResponse.json({ error: "Invalid property update" }, { status: 400 });
     }
-    const hasRequestedPin = Object.prototype.hasOwnProperty.call(updates, "latitude") ||
-      Object.prototype.hasOwnProperty.call(updates, "longitude");
-    if (!hasValidOptionalListingPin(updates.latitude, updates.longitude)) {
+    const hasLatitudeField = Object.prototype.hasOwnProperty.call(updates, "latitude");
+    const hasLongitudeField = Object.prototype.hasOwnProperty.call(updates, "longitude");
+    const pinUpdate = listingPinUpdateKind(
+      updates.latitude,
+      updates.longitude,
+      hasLatitudeField,
+      hasLongitudeField,
+    );
+    const hasRequestedPin = pinUpdate === "set";
+    if (pinUpdate === "invalid") {
       return NextResponse.json(
         { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
         { status: 422 },
@@ -267,10 +274,10 @@ export async function PUT(request: Request, { params }: RouteParams) {
       Object.entries(updates).filter(([key]) => !protectedFields.includes(key)),
     );
 
-    if (hasRequestedPin) {
+    if (pinUpdate === "set") {
       filteredUpdates.latitude = Number(updates.latitude);
       filteredUpdates.longitude = Number(updates.longitude);
-    } else if (locationChanged) {
+    } else if (pinUpdate === "clear" || locationChanged) {
       filteredUpdates.latitude = null;
       filteredUpdates.longitude = null;
     }

@@ -47,9 +47,26 @@ export function hasValidListingPin(latitude: unknown, longitude: unknown): boole
   );
 }
 
+export type ListingPinUpdateKind = "omitted" | "clear" | "set" | "invalid";
+
+export function listingPinUpdateKind(
+  latitude: unknown,
+  longitude: unknown,
+  hasLatitude: boolean,
+  hasLongitude: boolean,
+): ListingPinUpdateKind {
+  if (!hasLatitude && !hasLongitude) return "omitted";
+  if (hasLatitude && hasLongitude && latitude === null && longitude === null) return "clear";
+  if (hasLatitude && hasLongitude && hasValidListingPin(latitude, longitude)) return "set";
+  return "invalid";
+}
+
 export function hasValidOptionalListingPin(latitude: unknown, longitude: unknown): boolean {
-  if (latitude === undefined && longitude === undefined) return true;
-  return hasValidListingPin(latitude, longitude);
+  return (
+    (latitude === undefined && longitude === undefined) ||
+    (latitude === null && longitude === null) ||
+    hasValidListingPin(latitude, longitude)
+  );
 }
 
 function normalizeLocationPart(value: string | null | undefined): string {

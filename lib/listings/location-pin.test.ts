@@ -5,6 +5,7 @@ import {
   hasValidListingPin,
   hasValidOptionalListingPin,
   hasValidPinAfterUpdate,
+  listingPinUpdateKind,
   listingLocationChanged,
   listingLocationKey,
   optionalListingCoordinate,
@@ -30,6 +31,8 @@ test("pin coordinates must be finite, in range, and not the 0,0 sentinel", () =>
 
 test("drafts may omit a pin but cannot save a partial or sentinel pin", () => {
   assert.equal(hasValidOptionalListingPin(undefined, undefined), true);
+  assert.equal(hasValidOptionalListingPin(null, null), true);
+  assert.equal(hasValidOptionalListingPin(null, 3.4), false);
   assert.equal(hasValidOptionalListingPin(6.4, undefined), false);
   assert.equal(hasValidOptionalListingPin(0, 0), false);
   assert.equal(hasValidOptionalListingPin("6.4", "3.4"), true);
@@ -84,4 +87,13 @@ test("submitting requires a complete valid coordinate pair in the request", () =
     requestedLongitude: 0,
     hasRequestedPin: true,
   }), false);
+});
+
+test("pin updates distinguish omission, explicit clear, complete set, and partial input", () => {
+  assert.equal(listingPinUpdateKind(undefined, undefined, false, false), "omitted");
+  assert.equal(listingPinUpdateKind(null, null, true, true), "clear");
+  assert.equal(listingPinUpdateKind(6.4, 3.4, true, true), "set");
+  assert.equal(listingPinUpdateKind(null, 3.4, true, true), "invalid");
+  assert.equal(listingPinUpdateKind(6.4, undefined, true, false), "invalid");
+  assert.equal(listingPinUpdateKind(91, 3.4, true, true), "invalid");
 });

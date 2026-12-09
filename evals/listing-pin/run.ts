@@ -6,11 +6,12 @@ import {
   hasValidListingPin,
   hasValidOptionalListingPin,
   hasValidPinAfterUpdate,
+  listingPinUpdateKind,
 } from "../../lib/listings/location-pin.ts";
 
 type EvaluationCase = {
   id: string;
-  mode: "draft" | "submit";
+  mode: "draft" | "submit" | "route_contract";
   role?: "owner" | "agent";
   latitude?: number | null;
   longitude?: number | null;
@@ -25,14 +26,23 @@ let passed = 0;
 
 for (const item of cases) {
   const actual = item.mode === "draft"
-    ? hasValidOptionalListingPin(item.latitude ?? undefined, item.longitude ?? undefined)
-    : (item.role === undefined || item.role === "owner" || item.role === "agent") &&
-      (item.hasRequestedPin ?? false) &&
-      hasValidPinAfterUpdate({
-        requestedLatitude: item.latitude,
-        requestedLongitude: item.longitude,
-        hasRequestedPin: item.hasRequestedPin ?? false,
-      });
+    ? hasValidOptionalListingPin(item.latitude, item.longitude)
+    : item.mode === "submit"
+      ? (item.role === undefined || item.role === "owner" || item.role === "agent") &&
+        (item.hasRequestedPin ?? false) &&
+        hasValidPinAfterUpdate({
+          requestedLatitude: item.latitude,
+          requestedLongitude: item.longitude,
+          hasRequestedPin: item.hasRequestedPin ?? false,
+        })
+      : listingPinUpdateKind(null, null, true, true) === "clear" &&
+        (() => {
+          const propertyRoute = readFileSync(join(here, "../../app/api/properties/[id]/route.ts"), "utf8");
+          const dashboardRoute = readFileSync(join(here, "../../app/api/dashboard/listings/[id]/route.ts"), "utf8");
+          return [propertyRoute, dashboardRoute].every((route) =>
+            route.includes("listingPinUpdateKind(") && route.includes('pinUpdate === "clear"')
+          ) && propertyRoute.includes("nullable().optional()");
+        })();
 
   if (item.hasRequestedPin && actual && !hasValidListingPin(item.latitude, item.longitude)) {
     throw new Error(`${item.id}: evaluator accepted an invalid requested coordinate pair`);
