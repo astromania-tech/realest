@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { resolveListingSource } from "../../lib/listings/write-status";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const spec = JSON.parse(read("evals/listing-write-state/cases.json")) as {
@@ -35,6 +36,13 @@ const checks: Record<string, () => boolean> = {
       /parseDashboardPropertyUpdate\(updates\)/.test(route) &&
       /\.\.\.validatedUpdates\.data/.test(route) &&
       !/Object\.entries\(updates\)/.test(route);
+  },
+  server_owned_listing_source: () => {
+    const route = read("app/api/dashboard/listings/route.ts");
+    return resolveListingSource("owner", "agent") === "owner" &&
+      resolveListingSource("agent", "owner") === "agent" &&
+      resolveListingSource("admin", "agent") === "agent" &&
+      route.includes("listing_source: resolveListingSource(userRowPost.role, validPropertyData.listing_source)");
   },
   form_omits_verification_state: () => {
     const form = read("components/patterns/forms/PropertyListingForm.tsx");

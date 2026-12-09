@@ -42,3 +42,11 @@ export function parseClientListingWriteState(body: unknown): ClientListingWriteS
     error: "Status must be draft or pending_ml_validation",
   };
 }
+
+export type ListingSource = "owner" | "agent";
+
+/** Owner and agent accounts cannot relabel their listings as the other source. */
+export function resolveListingSource(role: string, requested: ListingSource): ListingSource {
+  if (role === "owner" || role === "agent") return role;
+  return requested;
+}

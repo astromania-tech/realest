@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { parseClientListingWriteState, resolveListingCreateState } from "./write-status";
+import { parseClientListingWriteState, resolveListingCreateState, resolveListingSource } from "./write-status";
 import { parseDashboardPropertyUpdate } from "./dashboard-update";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -87,4 +87,14 @@ test("canonical form sends submit intent without a client verification outcome",
   const form = read("components/patterns/forms/PropertyListingForm.tsx");
   assert.match(form, /verification_status: _verificationStatus, \.\.\.listingData/);
   assert.match(form, /\.\.\.listingData,[\s\S]{0,100}status: ['"]pending_ml_validation['"]/);
+});
+
+test("owner and agent roles determine listing source; admins retain the requested source", () => {
+  assert.equal(resolveListingSource("owner", "agent"), "owner");
+  assert.equal(resolveListingSource("agent", "owner"), "agent");
+  assert.equal(resolveListingSource("admin", "owner"), "owner");
+  assert.equal(resolveListingSource("admin", "agent"), "agent");
+
+  const dashboardCreate = read("app/api/dashboard/listings/route.ts");
+  assert.match(dashboardCreate, /listing_source:\s*resolveListingSource\(userRowPost\.role,\s*validPropertyData\.listing_source\)/);
 });

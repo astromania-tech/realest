@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { propertyListingSchema } from '@/lib/validations/property'
 import { assertListingKyc } from '@/lib/kyc/store'
 import type { OpenApiMetadata } from '@/lib/openapi/route-metadata'
-import { parseClientListingWriteState } from '@/lib/listings/write-status'
+import { parseClientListingWriteState, resolveListingSource } from '@/lib/listings/write-status'
 
 const querySchema = z.object({
   page: z.string().optional().transform(val => val ? parseInt(val) : 1),
@@ -287,6 +287,7 @@ export async function POST(request: Request) {
     const property = await prisma.properties.create({
       data: {
         ...validPropertyData,
+        listing_source: resolveListingSource(userRowPost.role, validPropertyData.listing_source),
         owner_id: ownerId,
         agent_id: agentId,
         status: 'draft',
