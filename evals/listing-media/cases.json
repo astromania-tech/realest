@@ -9,6 +9,7 @@
     { "id": "owner-agent-admin-reads-are-scoped", "check": "ownership_scope" },
     { "id": "cross-user-media-requests-return-forbidden", "check": "cross_user_forbidden" },
     { "id": "feature-and-delete-mutations-scope-both-ids", "check": "mutation_scope" },
+    { "id": "featured-writes-serialize-on-property-row", "check": "featured_write_serialization" },
     { "id": "owner-page-uses-persistent-api-and-surfaces-errors", "check": "real_ui_flow" }
   ]
 }

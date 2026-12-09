@@ -235,18 +235,20 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const publicUrl = signedUrlResult.public_url;
 
-    // Get next display order via Prisma
-    const lastMedia = await prisma.property_media.findFirst({
-      where: { property_id: propertyId },
-      orderBy: { display_order: "desc" },
-      select: { display_order: true },
-    });
-    const nextOrder = (lastMedia?.display_order ?? 0) + 1;
-
     const serviceSupabase = createServiceClient();
     let mediaRecord;
     try {
       mediaRecord = await prisma.$transaction(async (tx) => {
+        // Serialize feature selection and initial featured uploads per property.
+        await tx.$queryRaw`SELECT id FROM properties WHERE id = ${propertyId}::uuid FOR UPDATE`;
+
+        const lastMedia = await tx.property_media.findFirst({
+          where: { property_id: propertyId },
+          orderBy: { display_order: "desc" },
+          select: { display_order: true },
+        });
+        const nextOrder = (lastMedia?.display_order ?? 0) + 1;
+
         if (isFeatured) {
           await tx.property_media.updateMany({
             where: { property_id: propertyId },

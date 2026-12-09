@@ -115,3 +115,16 @@ test("owner media UI and write APIs use the persistent media contract", () => {
   assert.ok(generatedSpec.paths["/api/dashboard/listings/{id}/media/{mediaId}"].patch);
   assert.ok(generatedSpec.paths["/api/dashboard/listings/{id}/media/{mediaId}"].delete);
 });
+
+test("featured media writes lock the property row before changing featured flags", () => {
+  const uploadRoute = read("app/api/dashboard/listings/[id]/media/route.ts");
+  const itemRoute = read("app/api/dashboard/listings/[id]/media/[mediaId]/route.ts");
+  const uploadTransaction = uploadRoute.slice(uploadRoute.indexOf("mediaRecord = await prisma.$transaction"));
+  const featureTransaction = itemRoute.slice(itemRoute.indexOf("await prisma.$transaction(async (tx) =>"));
+
+  assert.match(uploadTransaction, /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{propertyId\}::uuid FOR UPDATE`/);
+  assert.ok(uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.updateMany"));
+  assert.ok(uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.create"));
+  assert.match(featureTransaction, /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{authorized\.propertyId\}::uuid FOR UPDATE`/);
+  assert.ok(featureTransaction.indexOf("FOR UPDATE") < featureTransaction.indexOf("tx.property_media.updateMany"));
+});

@@ -66,6 +66,15 @@ const checks: Record<string, () => boolean> = {
     Boolean(openApi.paths["/api/dashboard/listings/{id}/media/{mediaId}"]?.delete) &&
     /createClient\(\)/.test(uploadUtils) &&
     /\$\{input\.user_id\}\/\$\{input\.property_id\}/.test(uploadUtils),
+  featured_write_serialization: () => {
+    const uploadTransaction = uploadRoute.slice(uploadRoute.indexOf("mediaRecord = await prisma.$transaction"));
+    const featureTransaction = itemRoute.slice(itemRoute.indexOf("await prisma.$transaction(async (tx) =>"));
+    return /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{propertyId\}::uuid FOR UPDATE`/.test(uploadTransaction) &&
+      uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.updateMany") &&
+      uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.create") &&
+      /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{authorized\.propertyId\}::uuid FOR UPDATE`/.test(featureTransaction) &&
+      featureTransaction.indexOf("FOR UPDATE") < featureTransaction.indexOf("tx.property_media.updateMany");
+  },
   real_ui_flow: () =>
     /\/api\/dashboard\/listings\/\$\{propertyId\}\/media/.test(page) &&
     /\/api\/dashboard\/listings\/\$\{propertyId\}\/media\/\$\{mediaId\}/.test(page) &&

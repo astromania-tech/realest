@@ -135,6 +135,9 @@ export async function PATCH(_request: Request, { params }: RouteParams) {
     }
 
     await prisma.$transaction(async (tx) => {
+      // Serialize feature selection and initial featured uploads per property.
+      await tx.$queryRaw`SELECT id FROM properties WHERE id = ${authorized.propertyId}::uuid FOR UPDATE`;
+
       await tx.property_media.updateMany({
         where: { property_id: authorized.propertyId, is_featured: true },
         data: { is_featured: false },
