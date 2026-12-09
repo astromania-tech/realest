@@ -1,10 +1,10 @@
 {
   "threshold": 1,
   "cases": [
-    { "id": "create-route-validates-client-write-intent", "check": "property_create_state" },
+    { "id": "omitted-create-intent-stays-draft", "check": "property_create_state" },
     { "id": "update-route-validates-client-write-intent", "check": "property_update_state" },
     { "id": "dashboard-create-stays-draft-only", "check": "dashboard_create_state" },
-    { "id": "dashboard-update-uses-server-assigned-intent", "check": "dashboard_update_state" },
+    { "id": "dashboard-update-uses-explicit-field-allowlist", "check": "dashboard_update_state" },
     { "id": "form-submits-pending-intent-without-verification-state", "check": "form_omits_verification_state" }
   ]
 }

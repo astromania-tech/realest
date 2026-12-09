@@ -3725,7 +3725,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "Partial property update payload"
+                "description": "Partial update for editable listing fields. Accepts draft or pending_ml_validation as a status intent; ownership, assignment, source, and verification fields are server-managed."
               }
             }
           }

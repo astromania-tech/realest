@@ -354,7 +354,7 @@ export async function PUT(
     let updatedProperty: any = property;
     if (propertyFields.length > 0 || writeState.status !== undefined) {
       updatedProperty = await prisma.properties.update({
-        where: { id },
+        where: { id: propertyId },
         data: {
           ...validatedListingFields as any,
           ...(writeState.status !== undefined ? { status: writeState.status } : {}),

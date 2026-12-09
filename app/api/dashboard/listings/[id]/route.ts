@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 import { parseClientListingWriteState } from "@/lib/listings/write-status";
+import { parseDashboardPropertyUpdate } from "@/lib/listings/dashboard-update";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -41,7 +42,10 @@ export const openApiPUT: OpenApiMetadata = {
     required: true,
     content: {
       'application/json': {
-        schema: { type: 'object', description: 'Partial property update payload' },
+        schema: {
+          type: 'object',
+          description: 'Partial update for editable listing fields. Accepts draft or pending_ml_validation as a status intent; ownership, assignment, source, and verification fields are server-managed.',
+        },
       },
     },
   },
@@ -185,12 +189,10 @@ export async function PUT(request: Request, { params }: RouteParams) {
     if (!writeState.ok) {
       return NextResponse.json({ error: writeState.error }, { status: 400 })
     }
-
-    // Prevent updating certain fields that should be managed by the system
-    const protectedFields = ["id", "owner_id", "status", "verification_status", "verified_at", "created_at"];
-    const filteredUpdates = Object.fromEntries(
-      Object.entries(updates).filter(([key]) => !protectedFields.includes(key)),
-    );
+    const validatedUpdates = parseDashboardPropertyUpdate(updates);
+    if (!validatedUpdates.success) {
+      return NextResponse.json({ error: "Invalid property updates" }, { status: 400 });
+    }
 
     // Resolve owner ID for non-admin ownership filter (PUT)
     let ownerIdFilterPut: string | undefined;
@@ -209,7 +211,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
         ...(ownerIdFilterPut ? { owner_id: ownerIdFilterPut } : {}),
       },
       data: {
-        ...filteredUpdates,
+        ...validatedUpdates.data,
         ...(writeState.status !== undefined ? { status: writeState.status } : {}),
         updated_at: new Date(),
       },

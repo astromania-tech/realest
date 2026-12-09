@@ -19,7 +19,7 @@ import {
   listingSubmitRateMessage,
   rejectCooldownSince,
 } from "@/lib/trust/listing-resubmit-limit";
-import { parseClientListingWriteState } from "@/lib/listings/write-status";
+import { parseClientListingWriteState, resolveListingCreateState } from "@/lib/listings/write-status";
 
 const searchQuerySchema = z.object({
   query: z.string().optional(),
@@ -400,9 +400,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: writeState.error }, { status: 400 });
     }
 
-    const isDraft = writeState.status === "draft";
+    const { isDraft, status: nextStatus } = resolveListingCreateState(writeState.status);
     const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
-    const nextStatus = writeState.status === "draft" ? "draft" : "pending_ml_validation";
 
     let postalCode = validatedData.postal_code;
     if (postalCode) {

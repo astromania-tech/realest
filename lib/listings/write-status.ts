@@ -9,6 +9,14 @@ export type ClientListingWriteState =
   | { ok: true; status: ClientListingWriteStatus | undefined }
   | { ok: false; error: string };
 
+export function resolveListingCreateState(status: ClientListingWriteStatus | undefined) {
+  const isDraft = status !== "pending_ml_validation";
+  return {
+    isDraft,
+    status: isDraft ? "draft" as const : "pending_ml_validation" as const,
+  };
+}
+
 /**
  * Accept only the two marketplace write intents. The API maps these intents to
  * persisted listing state; clients cannot write publication or verification outcomes.

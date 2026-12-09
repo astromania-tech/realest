@@ -10,7 +10,7 @@ const checks: Record<string, () => boolean> = {
   property_create_state: () => {
     const route = read("app/api/properties/route.ts");
     return /parseClientListingWriteState\(body\)/.test(route) &&
-      /const nextStatus = writeState\.status === "draft" \? "draft" : "pending_ml_validation"/.test(route) &&
+      /resolveListingCreateState\(writeState\.status\)/.test(route) &&
       /if \(!writeState\.ok\)[\s\S]{0,160}status: 400/.test(route) &&
       /status: nextStatus/.test(route);
   },
@@ -32,7 +32,9 @@ const checks: Record<string, () => boolean> = {
     const route = read("app/api/dashboard/listings/[id]/route.ts");
     return /parseClientListingWriteState\(updates\)/.test(route) &&
       /writeState\.status !== undefined \? \{ status: writeState\.status \}/.test(route) &&
-      /"verification_status"/.test(route);
+      /parseDashboardPropertyUpdate\(updates\)/.test(route) &&
+      /\.\.\.validatedUpdates\.data/.test(route) &&
+      !/Object\.entries\(updates\)/.test(route);
   },
   form_omits_verification_state: () => {
     const form = read("components/patterns/forms/PropertyListingForm.tsx");
