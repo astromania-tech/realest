@@ -105,7 +105,7 @@ export default function SellPage() {
 
             {/* CTA Buttons */}
             <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
-              <Link href="/owner/list-property">
+              <Link href="/listings/new">
                 <Button
                   size="lg"
                   className="bg-primary hover:bg-primary/90 px-8 rounded-xl font-semibold gap-2 shadow-lg"
@@ -232,7 +232,7 @@ export default function SellPage() {
                 their properties through our platform.
               </p>
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                <Link href="/owner/list-property">
+                <Link href="/listings/new">
                   <Button
                     size="lg"
                     className="bg-primary hover:bg-primary/90 px-8 rounded-xl font-semibold gap-2"

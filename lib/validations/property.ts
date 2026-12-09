@@ -209,6 +209,7 @@ export const propertyListingSchema = propertyListingBaseSchema.superRefine(
 /** PUT accepts partial fields while rejecting an explicit zero pair. */
 export const propertyListingUpdateSchema = propertyListingBaseSchema
   .partial()
+  .omit({ verification_status: true })
   .superRefine(({ latitude, longitude }, ctx) => {
     if (latitude === 0 && longitude === 0) {
       ctx.addIssue({
@@ -278,6 +279,9 @@ export const propertyDraftSchema = z.object({
   images: z.array(z.string()).optional(),
   documents: z.array(z.any()).optional(),
 });
+
+/** Draft edits must not reset or forge a server-owned verification outcome. */
+export const propertyDraftUpdateSchema = propertyDraftSchema.omit({ verification_status: true });
 
 export type PropertyDraftValues = z.infer<typeof propertyDraftSchema>;
 

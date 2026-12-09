@@ -238,11 +238,9 @@ test("PUT route requires coordinates before submission and guards concurrent upd
   const validatedStatus = route.search(
     /const isSubmission =\s*validatedPropertyData\.status !== undefined\s*&&\s*validatedPropertyData\.status !== "draft"/,
   );
-  const parsedStatus = route.indexOf(
-    "const validatedPropertyData = updatePropertySchema.parse(body)",
-  );
+  const parsedData = route.indexOf("const validatedPropertyData =");
   assert.ok(
-    parsedStatus >= 0 && validatedStatus > parsedStatus,
+    parsedData >= 0 && validatedStatus > parsedData,
     "submission intent must come from validated status",
   );
   assert.equal(route.includes("const isSubmission = body.status"), false);

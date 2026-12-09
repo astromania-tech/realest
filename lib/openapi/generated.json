@@ -941,7 +941,7 @@
       "get": {
         "method": "get",
         "summary": "Get property details",
-        "description": "Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record.",
+        "description": "Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record; an assigned agent may view their listing without owner contact details.",
         "tags": [
           "Properties"
         ],
@@ -1186,7 +1186,7 @@
       "get": {
         "method": "get",
         "summary": "Get property media files",
-        "description": "Retrieve all media (images, videos) associated with a property. Published properties are visible to all users; draft properties only to the owner.",
+        "description": "Retrieve all media (images, videos) associated with a property. Published properties are public; draft properties are visible to the owner or assigned agent.",
         "tags": [
           "Properties - Media"
         ],
@@ -1263,7 +1263,7 @@
       "post": {
         "method": "post",
         "summary": "Upload media for property",
-        "description": "Upload a new media file (image or video) to a property. Only property owner can upload. Media can only be added to draft properties.",
+        "description": "Upload a new media file (image or video) to a property. The owner or assigned agent can upload while the listing is not live.",
         "tags": [
           "Properties - Media"
         ],
@@ -1353,7 +1353,7 @@
       "get": {
         "method": "get",
         "summary": "Get property documents",
-        "description": "Retrieve all property documents (title deeds, permits, etc). Only accessible to property owner or admin.",
+        "description": "Retrieve all property documents (title deeds, permits, etc). Only accessible to the listing owner, assigned agent, or admin.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1439,7 +1439,7 @@
       "post": {
         "method": "post",
         "summary": "Upload property document",
-        "description": "Upload property verification documents (title deeds, permits, etc). Only owner can upload. Triggers ML validation service.",
+        "description": "Upload property verification documents (title deeds, permits, etc). The owner or assigned agent can upload. Triggers ML validation service.",
         "tags": [
           "Properties - Documents"
         ],
