@@ -1,0 +1,18 @@
+{
+  "threshold": 1,
+  "cases": [
+    { "id": "draft-and-pending-review-can-edit-media", "check": "editable_statuses" },
+    { "id": "live-and-other-statuses-cannot-edit-media", "check": "locked_statuses" },
+    { "id": "only-supported-image-and-video-mimes-upload", "check": "mime_allowlist" },
+    { "id": "upload-size-cap-is-ten-megabytes", "check": "size_limit" },
+    { "id": "storage-filename-cannot-add-path-segments", "check": "safe_storage_name" },
+    { "id": "owner-agent-admin-reads-are-scoped", "check": "ownership_scope" },
+    { "id": "cross-user-media-requests-return-forbidden", "check": "cross_user_forbidden" },
+    { "id": "feature-and-delete-mutations-scope-both-ids", "check": "mutation_scope" },
+    { "id": "featured-writes-serialize-on-property-row", "check": "featured_write_serialization" },
+    { "id": "owner-page-uses-persistent-api-and-surfaces-errors", "check": "real_ui_flow" },
+    { "id": "database-record-is-removed-before-storage-cleanup", "check": "delete_ordering" },
+    { "id": "database-delete-failure-does-not-remove-storage", "check": "database_failure_preserves_storage" },
+    { "id": "storage-cleanup-warning-reaches-user", "check": "cleanup_warning_reaches_user" }
+  ]
+}
