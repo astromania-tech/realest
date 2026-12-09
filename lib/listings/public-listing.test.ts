@@ -112,3 +112,22 @@ test("public agent APIs do not select or return email or phone", () => {
   assert.doesNotMatch(detail, /email:\s*agentRow\.profiles\.email/);
   assert.doesNotMatch(detail, /phone:\s*agentRow\.profiles\.phone/);
 });
+
+test("public property collection strips the saved wizard snapshot", () => {
+  const route = readFileSync("app/api/properties/route.ts", "utf8");
+  const viewed = propertyForViewer({
+    property_details: [{ metadata: {
+      road: { condition: "paved" },
+      listing_wizard: { form_data: { documents: [{ url: "https://private.example.test/title.pdf" }] } },
+    } }],
+  }, "public");
+  assert.doesNotMatch(JSON.stringify(viewed), /listing_wizard|private\.example\.test/);
+  assert.match(route, /properties:\s*properties\.map\(\(property\) => propertyForViewer\(property, "public"\)\)/);
+});
+
+test("details-only property updates re-read the full property for their response", () => {
+  const route = readFileSync("app/api/properties/[id]/route.ts", "utf8");
+  const responseRead = route.indexOf("const responseProperty = await prisma.properties.findUnique({ where: { id: propertyId } });");
+  const responseWrite = route.indexOf('return NextResponse.json({ property: responseProperty, message: "Property updated successfully" });');
+  assert.ok(responseRead !== -1 && responseWrite > responseRead);
+});

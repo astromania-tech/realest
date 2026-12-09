@@ -175,6 +175,24 @@ const checks: Record<string, () => boolean> = {
       response.includes('"road"') && response.includes('"bq"') &&
       route.includes("property: propertyForViewer(");
   },
+  public_collection_strips_wizard_snapshot: () => {
+    const route = read("app/api/properties/route.ts");
+    const viewed = propertyForViewer({
+      property_details: [{ metadata: {
+        listing_wizard: { form_data: { documents: [{ url: "https://private.example.test/title.pdf" }] } },
+        road: { condition: "paved" },
+      } }],
+    }, "public");
+    return route.includes('properties: properties.map((property) => propertyForViewer(property, "public"))') &&
+      !JSON.stringify(viewed).includes("listing_wizard") &&
+      !JSON.stringify(viewed).includes("private.example.test");
+  },
+  details_only_update_returns_full_property: () => {
+    const route = read("app/api/properties/[id]/route.ts");
+    const readIndex = route.indexOf("const responseProperty = await prisma.properties.findUnique({ where: { id: propertyId } });");
+    const responseIndex = route.indexOf("property: responseProperty");
+    return readIndex !== -1 && responseIndex > readIndex;
+  },
   review_uses_server_saved_draft: () => {
     const form = read("components/patterns/forms/PropertyListingForm.tsx");
     const review = form.slice(form.indexOf("case 7:"), form.indexOf("default:", form.indexOf("case 7:")));

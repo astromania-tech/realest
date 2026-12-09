@@ -5,7 +5,7 @@ import { prisma, Prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { assertListingKyc } from "@/lib/kyc/store";
-import { publicListingWhere } from "@/lib/listings/public-listing";
+import { propertyForViewer, publicListingWhere } from "@/lib/listings/public-listing";
 import { propertyListingSchema, propertyDraftSchema, propertyDetailsSchema } from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 import { consumeRateLimit } from "@/lib/http/rate-limit";
@@ -272,7 +272,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      properties,
+      properties: properties.map((property) => propertyForViewer(property, "public")),
       pagination: {
         page: validatedSearch.page,
         limit: validatedSearch.limit,

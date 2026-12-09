@@ -17,6 +17,8 @@
     { "id": "refresh_restores_server_saved_fields_and_step", "check": "refresh_restores_saved_form_and_step" },
     { "id": "review_uses_server_saved_draft", "check": "review_uses_server_saved_draft" },
     { "id": "public_detail_hides_wizard_snapshot_and_document_urls", "check": "public_detail_strips_wizard_snapshot" },
-    { "id": "canonical_create_uses_real_api_without_mock_save", "check": "canonical_flow_uses_no_mock_save" }
+    { "id": "canonical_create_uses_real_api_without_mock_save", "check": "canonical_flow_uses_no_mock_save" },
+    { "id": "public-collection-hides-wizard-draft-data", "check": "public_collection_strips_wizard_snapshot" },
+    { "id": "sparse-update-returns-complete-property", "check": "details_only_update_returns_full_property" }
   ]
 }

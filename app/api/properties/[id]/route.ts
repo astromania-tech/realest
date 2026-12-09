@@ -382,10 +382,9 @@ export async function PUT(
 
     // Update root property fields
     const propertyFields = Object.keys(validatedPropertyData).filter(key => !["images", "documents"].includes(key));
-    let updatedProperty: any = property;
     if (propertyFields.length > 0) {
       const { listing_source: _listingSource, ...fieldsToUpdate } = validatedPropertyData;
-      updatedProperty = await prisma.properties.update({
+      await prisma.properties.update({
         where: { id: propertyId },
         data: { ...fieldsToUpdate as any, updated_at: new Date() },
       });
@@ -411,7 +410,11 @@ export async function PUT(
       }
     }
 
-    return NextResponse.json({ property: updatedProperty, message: "Property updated successfully" });
+    const responseProperty = await prisma.properties.findUnique({ where: { id: propertyId } });
+    if (!responseProperty) {
+      return NextResponse.json({ error: "Property not found" }, { status: 404 });
+    }
+    return NextResponse.json({ property: responseProperty, message: "Property updated successfully" });
   } catch (error) {
     console.error("Property update API error:", error);
     if (error instanceof z.ZodError) {
