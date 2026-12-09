@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { cn } from "@/lib/utils";
 import { RealEstButton } from "@/components/heroui/RealEstButton";
 import {
@@ -89,6 +90,8 @@ export function PropertyListingForm({
   propertyId,
   role,
 }: PropertyListingFormProps) {
+  const { user: authUser, isLoading: authLoading } = useAuth();
+  const draftStorageKey = authUser?.id ? `draftPropertyId_${authUser.id}` : null;
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 6;
   const [draftPropertyId, setDraftPropertyId] = useState<string | undefined>(propertyId);
@@ -199,7 +202,9 @@ export function PropertyListingForm({
 
   // Create draft property when user reaches Step 5 (images) or Step 6 (documents)
   React.useEffect(() => {
-    if (draftPropertyId || propertyId || currentStep < 5 || draftCreateStarted.current) return;
+    if (authLoading || !draftStorageKey || draftPropertyId || propertyId || currentStep < 5 || draftCreateStarted.current) return;
+    const storageKey = draftStorageKey;
+    if (!storageKey) return;
     draftCreateStarted.current = true;
 
     async function createDraftProperty() {
@@ -244,7 +249,7 @@ export function PropertyListingForm({
         setDraftPropertyId(property.id);
         
         // Persist to localStorage for recovery
-        localStorage.setItem('draftPropertyId', property.id);
+        localStorage.setItem(storageKey, property.id);
       } catch (error) {
         console.error('Failed to create draft property:', error);
         draftCreateStarted.current = false;
@@ -258,11 +263,11 @@ export function PropertyListingForm({
     }
 
     createDraftProperty();
-    }, [currentStep, draftPropertyId, propertyId]);
-  // Recover draft property ID from localStorage on mount
+    }, [authLoading, currentStep, draftPropertyId, draftStorageKey, propertyId]);
+  // Recover only the signed-in user's draft ID from localStorage.
   React.useEffect(() => {
-    if (!propertyId && !draftPropertyId) {
-      const savedDraftId = localStorage.getItem('draftPropertyId');
+    if (!authLoading && draftStorageKey && !propertyId && !draftPropertyId) {
+      const savedDraftId = localStorage.getItem(draftStorageKey);
       if (savedDraftId) {
         // Validate that the draft property still exists
         fetch(`/api/properties/${savedDraftId}`)
@@ -272,16 +277,16 @@ export function PropertyListingForm({
               console.log('✅ Recovered draft property from localStorage:', savedDraftId);
             } else {
               console.warn('⚠️ Stale draft property ID in localStorage, clearing:', savedDraftId);
-              localStorage.removeItem('draftPropertyId');
+              localStorage.removeItem(draftStorageKey);
             }
           })
           .catch(err => {
             console.error('❌ Error validating draft property:', err);
-            localStorage.removeItem('draftPropertyId');
+            localStorage.removeItem(draftStorageKey);
           });
       }
     }
-  }, [propertyId, draftPropertyId]);
+  }, [authLoading, draftStorageKey, propertyId, draftPropertyId]);
 
   const nigerianStates = [
     "Abia",
@@ -442,7 +447,7 @@ export function PropertyListingForm({
           const savedDraftId = propertyIdFromSaveResponse(body, draftPropertyId);
           if (!savedDraftId) throw new Error("The draft was saved without a property ID");
           setDraftPropertyId(savedDraftId);
-          localStorage.setItem("draftPropertyId", savedDraftId);
+          if (draftStorageKey) localStorage.setItem(draftStorageKey, savedDraftId);
         }
 
         setFeedback({ kind: "success", message: "Draft saved." });
@@ -563,7 +568,7 @@ export function PropertyListingForm({
       }
 
       // Success - clear draft from localStorage
-      localStorage.removeItem('draftPropertyId');
+      if (draftStorageKey) localStorage.removeItem(draftStorageKey);
       setIsPublished(true);
       setFeedback({ kind: "success", message: "Listing submitted. It is pending review before publication." });
     } catch (error) {

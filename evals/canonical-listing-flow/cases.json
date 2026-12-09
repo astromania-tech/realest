@@ -7,6 +7,8 @@
     { "id": "legacy_owner_routes_redirect", "check": "owner_redirect" },
     { "id": "legacy_agent_route_redirects", "check": "agent_redirect" },
     { "id": "shared_route_uses_properties_api", "check": "shared_api" },
+    { "id": "draft_recovery_is_scoped_to_authenticated_user", "check": "draft_storage_is_user_scoped" },
+    { "id": "property_update_uses_validated_uuid", "check": "update_uses_validated_property_id" },
     { "id": "draft_media_and_documents_support_assigned_agents", "check": "agent_resources" },
     { "id": "listing_shortcut_uses_shared_route", "check": "canonical_shortcut" },
     { "id": "listing_updates_cannot_set_verification_outcome", "check": "verification_server_owned" }

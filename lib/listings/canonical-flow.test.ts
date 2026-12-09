@@ -30,6 +30,23 @@ test("the shared form saves drafts and submits through the properties API", () =
   assert.match(form, /formRole === "agent" \? "\/agent\/identity"/);
 });
 
+test("draft recovery storage is scoped to the authenticated user", () => {
+  const form = read("components/patterns/forms/PropertyListingForm.tsx");
+  assert.match(form, /useAuth\(\)/);
+  assert.match(form, /draftPropertyId_\$\{authUser\.id\}/);
+  assert.match(form, /localStorage\.getItem\(draftStorageKey\)/);
+  assert.match(form, /localStorage\.setItem\(draftStorageKey/);
+  assert.match(form, /localStorage\.removeItem\(draftStorageKey\)/);
+  assert.doesNotMatch(form, /localStorage\.(?:getItem|setItem|removeItem)\(["']draftPropertyId["']\)/);
+});
+
+test("property updates write with the validated route UUID", () => {
+  const route = read("app/api/properties/[id]/route.ts");
+  assert.match(route, /const propertyId = propertyIdResult\.data/);
+  assert.match(route, /where: \{ id: propertyId \}[\s\S]{0,140}data:/);
+  assert.doesNotMatch(route, /prisma\.properties\.update\(\{\s*where: \{ id \}/);
+});
+
 test("the existing owner and agent dashboard links open the shared route", () => {
   const navigation = read("lib/layout/dashboard-nav.ts");
   assert.equal((navigation.match(/href: "\/listings\/new"/g) ?? []).length, 2);

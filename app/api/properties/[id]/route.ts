@@ -367,7 +367,7 @@ export async function PUT(
     if (propertyFields.length > 0) {
       const { listing_source: _listingSource, ...fieldsToUpdate } = validatedPropertyData;
       updatedProperty = await prisma.properties.update({
-        where: { id },
+        where: { id: propertyId },
         data: { ...fieldsToUpdate as any, updated_at: new Date() },
       });
     }

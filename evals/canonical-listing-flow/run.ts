@@ -23,6 +23,25 @@ const checks: Record<string, () => boolean> = {
     const route = read("app/(dashboard)/listings/new/page.tsx");
     return form.includes("/api/properties") && route.includes("<PropertyListingForm role={role}");
   },
+  draft_storage_is_user_scoped: () => {
+    const form = read("components/patterns/forms/PropertyListingForm.tsx");
+    return (
+      form.includes("useAuth()") &&
+      /draftPropertyId_\$\{authUser\.id\}/.test(form) &&
+      /localStorage\.getItem\(draftStorageKey\)/.test(form) &&
+      /localStorage\.setItem\(draftStorageKey/.test(form) &&
+      /localStorage\.removeItem\(draftStorageKey\)/.test(form) &&
+      !/localStorage\.(?:getItem|setItem|removeItem)\(["']draftPropertyId["']\)/.test(form)
+    );
+  },
+  update_uses_validated_property_id: () => {
+    const route = read("app/api/properties/[id]/route.ts");
+    return (
+      route.includes("const propertyId = propertyIdResult.data") &&
+      /prisma\.properties\.update\(\{\s*where: \{ id: propertyId \}[\s\S]{0,140}data:/.test(route) &&
+      !/prisma\.properties\.update\(\{\s*where: \{ id \}/.test(route)
+    );
+  },
   agent_resources: () => {
     const update = read("app/api/properties/[id]/route.ts");
     const media = read("app/api/properties/[id]/media/route.ts");
