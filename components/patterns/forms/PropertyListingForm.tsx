@@ -17,6 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { isListingIdentityBlock } from "@/lib/kyc/gate";
 import { propertyIdFromSaveResponse } from "@/lib/listings/form-error";
+import { ListingLocationPinControl } from "@/components/listings/ListingLocationPinControl";
+import {
+  hasConfirmedListingPin,
+  listingLocationKey,
+  type ListingPin,
+} from "@/lib/listings/location-pin";
 import { findNipostPlace, nipostAreaLabel, nipostPlaceValue } from "@/lib/postcode/reference";
 import {
   LoadingSpinner,
@@ -100,6 +106,8 @@ export function PropertyListingForm({
   const [nipostLgas, setNipostLgas] = useState<Array<{ code: string; name: string | null }>>([]);
   const [nipostState, setNipostState] = useState<{ stateCode: string; stateName: string | null } | null>(null);
   const [identityOpen, setIdentityOpen] = useState(false);
+  const [confirmedPin, setConfirmedPin] = useState<ListingPin | null>(null);
+  const [locationPinError, setLocationPinError] = useState<string | null>(null);
   const [isDraftSaving, setIsDraftSaving] = useState(false);
   const [isPublished, setIsPublished] = useState(false);
   const [feedback, setFeedback] = useState<ListingFeedback | null>(null);
@@ -118,6 +126,28 @@ export function PropertyListingForm({
     errors,
     isValid,
   } = usePropertyListingForm(onSubmit, onSaveDraft, initialData);
+
+  const addressKey = listingLocationKey({
+    address: formData.address,
+    area: formData.area,
+    lga: formData.lga,
+    city: formData.lga || formData.area,
+    state: formData.state,
+  });
+  const locationQuery = [formData.address, formData.area, formData.lga, formData.state]
+    .filter(Boolean)
+    .join(", ");
+
+  const clearLocationPin = () => {
+    setConfirmedPin(null);
+    setLocationPinError(null);
+    handleInputChange("coordinates", { lat: "", lng: "" });
+  };
+
+  const handleLocationChange = (field: string, value: unknown) => {
+    handleInputChange(field, value);
+    clearLocationPin();
+  };
 
   // Use file upload hook for images
   const imageUpload = useFileUpload({
@@ -420,7 +450,11 @@ export function PropertyListingForm({
 
   const handleFormSubmit = async (isDraft = false) => {
     setFeedback(null);
-
+    if (!isDraft && !hasConfirmedListingPin(confirmedPin, addressKey)) {
+      setLocationPinError("Find and confirm a valid location pin for this address before publishing.");
+      setCurrentStep(2);
+      return;
+    }
     if (isDraft) {
       setIsDraftSaving(true);
       try {
@@ -695,7 +729,7 @@ export function PropertyListingForm({
                 <select
                   value={formData.state}
                   onChange={(e) => {
-                    handleInputChange("state", e.target.value);
+                    handleLocationChange("state", e.target.value);
                     handleInputChange("lga", "");
                   }}
                   className="w-full p-3 border border-input rounded-lg bg-background"
@@ -715,7 +749,7 @@ export function PropertyListingForm({
                 {nipostLgas.length > 0 ? (
                   <select
                     value={formData.lga}
-                    onChange={(e) => handleInputChange("lga", e.target.value)}
+                    onChange={(e) => handleLocationChange("lga", e.target.value)}
                     className="w-full p-3 border border-input rounded-lg bg-background"
                     required
                   >
@@ -730,7 +764,7 @@ export function PropertyListingForm({
                   <input
                     type="text"
                     value={formData.lga}
-                    onChange={(e) => handleInputChange("lga", e.target.value)}
+                    onChange={(e) => handleLocationChange("lga", e.target.value)}
                     placeholder="Local Government Area"
                     className="w-full p-3 border border-input rounded-lg bg-background focus:ring-2 focus:ring-ring"
                     required
@@ -750,7 +784,7 @@ export function PropertyListingForm({
                 <input
                   type="text"
                   value={formData.area}
-                  onChange={(e) => handleInputChange("area", e.target.value)}
+                  onChange={(e) => handleLocationChange("area", e.target.value)}
                   placeholder="e.g. Lekki Phase 1, Victoria Island"
                   className="w-full p-3 border border-input rounded-lg bg-background focus:ring-2 focus:ring-ring"
                   required
@@ -764,45 +798,27 @@ export function PropertyListingForm({
                 <input
                   type="text"
                   value={formData.address}
-                  onChange={(e) => handleInputChange("address", e.target.value)}
+                  onChange={(e) => handleLocationChange("address", e.target.value)}
                   placeholder="Street name and number"
                   className="w-full p-3 border border-input rounded-lg bg-background focus:ring-2 focus:ring-ring"
                 />
               </div>
 
-              <div className="md:col-span-2">
-                <label className="block text-sm font-medium mb-2">
-                  GPS Coordinates (Optional)
-                </label>
-                <div className="grid grid-cols-2 gap-4">
-                  <input
-                    type="text"
-                    value={formData.coordinates.lat}
-                    onChange={(e) =>
-                      handleInputChange("coordinates", {
-                        ...formData.coordinates,
-                        lat: e.target.value,
-                      })
-                    }
-                    placeholder="Latitude"
-                    className="w-full p-3 border border-input rounded-lg bg-background focus:ring-2 focus:ring-ring"
-                  />
-                  <input
-                    type="text"
-                    value={formData.coordinates.lng}
-                    onChange={(e) =>
-                      handleInputChange("coordinates", {
-                        ...formData.coordinates,
-                        lng: e.target.value,
-                      })
-                    }
-                    placeholder="Longitude"
-                    className="w-full p-3 border border-input rounded-lg bg-background focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  GPS coordinates help with property verification
-                </p>
+              <div className="md:col-span-2 space-y-2">
+                <ListingLocationPinControl
+                  query={locationQuery}
+                  addressKey={addressKey}
+                  confirmedPin={confirmedPin}
+                  onConfirm={(pin) => {
+                    setConfirmedPin(pin);
+                    setLocationPinError(null);
+                    handleInputChange("coordinates", {
+                      lat: String(pin.latitude),
+                      lng: String(pin.longitude),
+                    });
+                  }}
+                />
+                {locationPinError && <p className="text-sm text-destructive" role="alert">{locationPinError}</p>}
               </div>
             </div>
           </div>

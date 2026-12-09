@@ -12,6 +12,11 @@ import {
   propertyListingUpdateSchema,
   propertyDetailsSchema 
 } from "@/lib/validations/property";
+import {
+  listingPinUpdateKind,
+  hasValidPinAfterUpdate,
+  listingLocationChanged,
+} from "@/lib/listings/location-pin";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
@@ -347,6 +352,9 @@ export async function PUT(
         agent_id: true,
         status: true,
         verification_status: true,
+        address: true,
+        city: true,
+        state: true,
         latitude: true,
         longitude: true,
       },
@@ -372,19 +380,54 @@ export async function PUT(
     }
 
     const body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid property update" }, { status: 400 });
+    }
+    const hasLatitudeField = Object.prototype.hasOwnProperty.call(body, "latitude");
+    const hasLongitudeField = Object.prototype.hasOwnProperty.call(body, "longitude");
+    const pinUpdate = listingPinUpdateKind(
+      body.latitude,
+      body.longitude,
+      hasLatitudeField,
+      hasLongitudeField,
+    );
+    const hasRequestedPin = pinUpdate === "set";
+    if (pinUpdate === "invalid") {
+      return NextResponse.json(
+        { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
+        { status: 422 },
+      );
+    }
+    const locationChanged = listingLocationChanged(property, body);
+    const isSubmitting = body.status === "pending_ml_validation";
+    if (
+      isSubmitting &&
+      !hasValidPinAfterUpdate({
+        requestedLatitude: body.latitude,
+        requestedLongitude: body.longitude,
+        hasRequestedPin,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Find and confirm a valid location pin for this address before submitting.", code: "listing_pin_required" },
+        { status: 422 },
+      );
+    }
     const isDraft = body.status === "draft";
+    const bodyForValidation = pinUpdate === "clear"
+      ? { ...body, latitude: undefined, longitude: undefined }
+      : body;
     const validatedPropertyData = isDraft
-      ? propertyDraftUpdateSchema.parse(body)
-      : updatePropertySchema.parse(body);
+      ? propertyDraftUpdateSchema.parse(bodyForValidation)
+      : updatePropertySchema.parse(bodyForValidation);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
     const isSubmission =
       validatedPropertyData.status !== undefined &&
       validatedPropertyData.status !== "draft";
-    const coordinatesChanged =
-      validatedPropertyData.latitude !== undefined ||
-      validatedPropertyData.longitude !== undefined;
+    const coordinatesChanged = pinUpdate !== "omitted" || locationChanged;
 
     if (
+      pinUpdate === "set" &&
       coordinatesChanged &&
       isZeroCoordinatePairAfterUpdate(
         {
@@ -421,7 +464,12 @@ export async function PUT(
     let updatedProperty: any = property;
     if (propertyFields.length > 0) {
       const { listing_source: _listingSource, ...fieldsToUpdate } = validatedPropertyData;
-      const data = { ...fieldsToUpdate as any, updated_at: new Date() };
+      const pinFields = pinUpdate === "set"
+        ? { latitude: validatedPropertyData.latitude, longitude: validatedPropertyData.longitude }
+        : pinUpdate === "clear" || locationChanged
+          ? { latitude: null, longitude: null }
+          : {};
+      const data = { ...fieldsToUpdate as any, ...pinFields, updated_at: new Date() };
       if (coordinatesChanged || isSubmission) {
         const result = await prisma.properties.updateMany({
           where: {

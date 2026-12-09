@@ -1,18 +1,18 @@
 // realest/app/api/properties/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma, Prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { assertListingKyc } from "@/lib/kyc/store";
 import { publicListingWhere } from "@/lib/listings/public-listing";
+import { hasValidListingPin, hasValidOptionalListingPin } from "@/lib/listings/location-pin";
 import {
   propertyListingSchema,
   propertyDraftSchema,
   propertyDetailsSchema,
 } from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
-import { zodToSchema } from "@/lib/openapi/zod-to-schema";
 import { consumeRateLimit } from "@/lib/http/rate-limit";
 import { lookupNipostPostcode } from "@/lib/postcode/nipost";
 import {
@@ -376,8 +376,6 @@ export const openApiPOST: OpenApiMetadata = {
 // POST /api/properties - Create new property
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient();
-
     const { data: { user }, error: authError } = await getAuthUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -399,9 +397,19 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const isDraft = body.status === "draft";
-    const validatedData = isDraft
-      ? propertyDraftSchema.parse(body)
-      : propertyListingSchema.parse(body);
+    if (!hasValidOptionalListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
+        { status: 422 },
+      );
+    }
+    if (!isDraft && !hasValidListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: "Find and confirm a valid location pin before submitting this listing.", code: "listing_pin_required" },
+        { status: 422 },
+      );
+    }
+    const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
     const nextStatus = isDraft ? "draft" : "pending_ml_validation";
 
     let postalCode = validatedData.postal_code;
