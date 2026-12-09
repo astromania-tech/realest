@@ -197,7 +197,12 @@ export async function POST(
     }
 
     const body = await request.json();
-    const validatedData = propertyMediaSchema.parse(body);
+
+    const validatedData = propertyMediaSchema.parse({
+      ...body,
+      property_id: propertyId,
+    });
+
 
     // Get next display order
     const lastMedia = await prisma.property_media.findFirst({

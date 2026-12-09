@@ -205,7 +205,12 @@ export async function POST(
     }
 
     const body = await request.json();
-    const validatedData = propertyDocumentSchema.parse(body);
+
+    const validatedData = propertyDocumentSchema.parse({
+      ...body,
+      property_id: propertyId,
+    });
+
     const visit = property.status === "pending_correction" ? await readStoredVisit(propertyId) : null;
     const replacement = correctionReplacementAllowed({
       status: property.status ?? "",
