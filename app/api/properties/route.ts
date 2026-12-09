@@ -1,6 +1,6 @@
 // realest/app/api/properties/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma, Prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
@@ -8,7 +8,6 @@ import { assertListingKyc } from "@/lib/kyc/store";
 import { publicListingWhere } from "@/lib/listings/public-listing";
 import { propertyListingSchema, propertyDraftSchema, propertyDetailsSchema } from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
-import { zodToSchema } from "@/lib/openapi/zod-to-schema";
 import { consumeRateLimit } from "@/lib/http/rate-limit";
 import { lookupNipostPostcode } from "@/lib/postcode/nipost";
 import {
@@ -372,8 +371,6 @@ export const openApiPOST: OpenApiMetadata = {
 // POST /api/properties - Create new property
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient();
-
     const { data: { user }, error: authError } = await getAuthUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -396,6 +393,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const isDraft = body.status === "draft";
     const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
+    const validatedPropertyDetails = propertyDetailsSchema.parse(body);
     const nextStatus = isDraft ? "draft" : "pending_ml_validation";
 
     let postalCode = validatedData.postal_code;
@@ -536,31 +534,26 @@ export async function POST(request: NextRequest) {
         year_built: validatedData.year_built,
         status: nextStatus,
         listing_source: userRow.role === "agent" ? "agent" : "owner",
+        property_details: {
+          create: {
+            parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
+            has_pool: validatedPropertyDetails.has_pool ?? null,
+            has_garage: validatedPropertyDetails.has_garage ?? null,
+            has_garden: validatedPropertyDetails.has_garden ?? null,
+            heating_type: validatedPropertyDetails.heating_type ?? null,
+            cooling_type: validatedPropertyDetails.cooling_type ?? null,
+            flooring_type: validatedPropertyDetails.flooring_type ?? null,
+            roof_type: validatedPropertyDetails.roof_type ?? null,
+            foundation_type: validatedPropertyDetails.foundation_type ?? null,
+            ...(validatedPropertyDetails.metadata
+              ? { metadata: validatedPropertyDetails.metadata as Prisma.InputJsonValue }
+              : {}),
+            amenities: (validatedPropertyDetails.amenities as Prisma.InputJsonValue) ?? {},
+            features: (validatedPropertyDetails.features as Prisma.InputJsonValue) ?? {},
+          },
+        },
       },
     });
-
-    // Create property details
-    const validatedPropertyDetails = propertyDetailsSchema.parse(body);
-    try {
-      await prisma.property_details.create({
-        data: {
-          property_id: property.id,
-          parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
-          has_pool: validatedPropertyDetails.has_pool ?? null,
-          has_garage: validatedPropertyDetails.has_garage ?? null,
-          has_garden: validatedPropertyDetails.has_garden ?? null,
-          heating_type: validatedPropertyDetails.heating_type ?? null,
-          cooling_type: validatedPropertyDetails.cooling_type ?? null,
-          flooring_type: validatedPropertyDetails.flooring_type ?? null,
-          roof_type: validatedPropertyDetails.roof_type ?? null,
-          foundation_type: validatedPropertyDetails.foundation_type ?? null,
-          amenities: (validatedPropertyDetails.amenities as any) ?? {},
-          features: (validatedPropertyDetails.features as any) ?? {},
-        },
-      });
-    } catch (detailsError) {
-      console.error("Property details creation error:", detailsError);
-    }
 
     if (!isDraft) {
       try {

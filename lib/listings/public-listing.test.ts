@@ -44,6 +44,45 @@ test("a public viewer does not receive documents, inquiries, email, or phone", (
   });
 });
 
+test("public property details strip the wizard snapshot and document URLs but retain road and BQ metadata", () => {
+  const secretDocumentUrl = "https://private.example.test/title-deed.pdf";
+  const detailRoute = readFileSync("app/api/properties/[id]/route.ts", "utf8");
+  const viewed = propertyForViewer(
+    {
+      id: "public-live-listing",
+      property_details: [{
+        metadata: {
+          road: { condition: "paved" },
+          bq: { has_bq: true },
+          listing_wizard: {
+            current_step: 7,
+            form_data: { documents: [{ url: secretDocumentUrl }] },
+          },
+        },
+      }],
+      property_documents: [{ document_url: secretDocumentUrl }],
+    },
+    "public",
+  );
+
+  const responseBody = JSON.stringify(viewed);
+  assert.doesNotMatch(responseBody, /listing_wizard/);
+  assert.doesNotMatch(responseBody, /private\.example\.test|title-deed\.pdf/);
+  assert.deepEqual(viewed.property_details?.[0]?.metadata, {
+    road: { condition: "paved" },
+    bq: { has_bq: true },
+  });
+  assert.match(detailRoute, /property: propertyForViewer\(/);
+  assert.match(detailRoute, /privateViewer \? "private" : isAgent \? "agent" : "public"/);
+});
+
+test("assigned agents retain authorized draft documents while public viewers do not", () => {
+  const detailRoute = readFileSync("app/api/properties/[id]/route.ts", "utf8");
+  assert.match(detailRoute, /\.\.\.\(canViewListing\s*\?\s*\{\s*property_documents:/);
+  assert.match(detailRoute, /const isAgent = userRow\?\.role === "agent"/);
+  assert.match(detailRoute, /where: \{\s*id: propertyId,\s*\.\.\.\(isAgent && agentRecord \? \{ agent_id: agentRecord\.id \}/);
+});
+
 test("public routes share the live and verified rule", () => {
   const list = readFileSync("app/api/properties/route.ts", "utf8");
   const detail = readFileSync("app/api/properties/[id]/route.ts", "utf8");

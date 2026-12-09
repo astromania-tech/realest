@@ -35,16 +35,32 @@ function stripProfile<T extends { profiles?: ProfileShape | null }>(party: T | n
   return { ...party, profiles: rest };
 }
 
+function stripListingWizardSnapshot(propertyDetails: unknown): unknown {
+  if (!Array.isArray(propertyDetails)) return propertyDetails;
+  return propertyDetails.map((value) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+    const detail = value as Record<string, unknown>;
+    const metadata = detail.metadata;
+    if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return value;
+    const { listing_wizard: _listingWizard, ...publicMetadata } = metadata as Record<string, unknown>;
+    return { ...detail, metadata: publicMetadata };
+  });
+}
+
 export function propertyForViewer<T extends {
   property_documents?: unknown;
   inquiries?: unknown;
+  property_details?: unknown;
   owners?: { profiles?: ProfileShape | null } | null;
   agents?: { profiles?: ProfileShape | null } | null;
-}>(property: T, viewer: "public" | "private"): T {
+}>(property: T, viewer: "public" | "agent" | "private"): T {
   if (viewer === "private") return property;
   const next = { ...property };
-  delete next.property_documents;
+  if (viewer === "public") {
+    next.property_details = stripListingWizardSnapshot(property.property_details);
+  }
   delete next.inquiries;
+  if (viewer === "public") delete next.property_documents;
   next.owners = stripProfile(property.owners) ?? null;
   if ("agents" in property) {
     next.agents = stripProfile(property.agents) ?? null;

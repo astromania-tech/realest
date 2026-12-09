@@ -4,6 +4,7 @@
     { "id": "owner_can_manage_own_listing", "check": "owner_access" },
     { "id": "assigned_agent_can_manage_own_listing", "check": "agent_access" },
     { "id": "unrelated_agent_cannot_manage_listing", "check": "other_agent_denied" },
+    { "id": "property_get_put_require_assigned_agent_session", "check": "assigned_agent_get_put_scoped" },
     { "id": "legacy_owner_routes_redirect", "check": "owner_redirect" },
     { "id": "legacy_agent_route_redirects", "check": "agent_redirect" },
     { "id": "shared_route_uses_properties_api", "check": "shared_api" },
@@ -11,6 +12,11 @@
     { "id": "property_update_uses_validated_uuid", "check": "update_uses_validated_property_id" },
     { "id": "draft_media_and_documents_support_assigned_agents", "check": "agent_resources" },
     { "id": "listing_shortcut_uses_shared_route", "check": "canonical_shortcut" },
-    { "id": "listing_updates_cannot_set_verification_outcome", "check": "verification_server_owned" }
+    { "id": "listing_updates_cannot_set_verification_outcome", "check": "verification_server_owned" },
+    { "id": "draft_payload_persists_listing_type_location_and_details", "check": "draft_payload_persists_listing_fields" },
+    { "id": "refresh_restores_server_saved_fields_and_step", "check": "refresh_restores_saved_form_and_step" },
+    { "id": "review_uses_server_saved_draft", "check": "review_uses_server_saved_draft" },
+    { "id": "public_detail_hides_wizard_snapshot_and_document_urls", "check": "public_detail_strips_wizard_snapshot" },
+    { "id": "canonical_create_uses_real_api_without_mock_save", "check": "canonical_flow_uses_no_mock_save" }
   ]
 }

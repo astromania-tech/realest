@@ -1,6 +1,18 @@
 import { readFileSync } from "node:fs";
-import { canManageListing } from "../../lib/listings/property-access";
-import { propertyDraftUpdateSchema, propertyListingUpdateSchema } from "../../lib/validations/property";
+import { canManageListing, canManageListingForRole } from "../../lib/listings/property-access";
+import { propertyForViewer } from "../../lib/listings/public-listing";
+import {
+  propertyDetailsSchema,
+  propertyDraftSchema,
+  propertyDraftUpdateSchema,
+  propertyListingUpdateSchema,
+} from "../../lib/validations/property";
+import {
+  listingDraftPayloadFromFormData,
+  listingFormDataFromDraft,
+  listingWizardMetadataFromFormData,
+  listingWizardStepFromDraft,
+} from "../../lib/listings/draft-persistence";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const spec = JSON.parse(read("evals/canonical-listing-flow/cases.json")) as {
@@ -8,11 +20,59 @@ const spec = JSON.parse(read("evals/canonical-listing-flow/cases.json")) as {
   cases: Array<{ id: string; check: string }>;
 };
 const listing = { owner_id: "owner-1", agent_id: "agent-1" };
+const sampleDraftForm = {
+  title: "Lekki apartment",
+  description: "A bright apartment close to the Lekki waterfront and local shops.",
+  propertyType: "Apartment",
+  purpose: "shortlet",
+  state: "Lagos",
+  lga: "Eti-Osa",
+  area: "Lekki Phase 1",
+  address: "12 Admiralty Way",
+  coordinates: { lat: "0", lng: "3.47" },
+  bedrooms: "3",
+  bathrooms: "2",
+  size: "1400",
+  yearBuilt: "2022",
+  price: "850000",
+  amenities: ["Swimming Pool"],
+  infrastructure: ["Solar Panels"],
+  security: ["Gated Community"],
+  images: ["https://media.example.test/front.webp"],
+  documents: [{ url: "https://media.example.test/title.pdf", name: "title.pdf" }],
+  hasBQ: false,
+  hasNEPA: true,
+  nepaStatus: "intermittent",
+  waterSource: "borehole",
+} as any;
 
 const checks: Record<string, () => boolean> = {
   owner_access: () => canManageListing(listing, { ownerId: "owner-1", agentId: null }),
   agent_access: () => canManageListing(listing, { ownerId: null, agentId: "agent-1" }),
   other_agent_denied: () => !canManageListing(listing, { ownerId: null, agentId: "agent-2" }),
+  assigned_agent_get_put_scoped: () => {
+    const route = read("app/api/properties/[id]/route.ts");
+    const assigned = canManageListingForRole(listing, {
+      role: "agent",
+      ownerId: null,
+      agentId: "agent-1",
+    });
+    const unrelated = canManageListingForRole(listing, {
+      role: "agent",
+      ownerId: null,
+      agentId: "agent-2",
+    });
+    const wrongRole = canManageListingForRole(listing, {
+      role: "owner",
+      ownerId: null,
+      agentId: "agent-1",
+    });
+    return assigned && !unrelated && !wrongRole &&
+      route.includes('userRow?.role === "agent"') &&
+      route.includes("where: { id: propertyId, agent_id: agentRecordPut.id }") &&
+      route.includes("...(isAgent && agentRecord ? { agent_id: agentRecord.id } : {})") &&
+      route.includes('const isAdmin = userRow?.role === "admin"');
+  },
   owner_redirect: () =>
     read("app/(dashboard)/owner/listings/new/layout.tsx").includes('redirect("/listings/new")') &&
     read("app/(dashboard)/owner/list-property/page.tsx").includes('redirect("/listings/new")'),
@@ -46,7 +106,8 @@ const checks: Record<string, () => boolean> = {
     const update = read("app/api/properties/[id]/route.ts");
     const media = read("app/api/properties/[id]/media/route.ts");
     const documents = read("app/api/properties/[id]/documents/route.ts");
-    return [update, media, documents].every((source) => source.includes("canManageListing(property")) &&
+    return [media, documents].every((source) => source.includes("canManageListing(property")) &&
+      update.includes("canManageListingForRole(property") &&
       update.includes("const canViewListing = isOwner || isAgent || isAdmin") &&
       update.includes("const privateViewer = isOwner || isAdmin");
   },
@@ -68,6 +129,66 @@ const checks: Record<string, () => boolean> = {
       verification_status: "verified",
     });
     return !("verification_status" in listingUpdate) && !("verification_status" in draftUpdate);
+  },
+  draft_payload_persists_listing_fields: () => {
+    const payload = listingDraftPayloadFromFormData(sampleDraftForm, 4);
+    const property = propertyDraftSchema.safeParse(payload);
+    const details = propertyDetailsSchema.safeParse(payload);
+    return property.success && details.success &&
+      payload.listing_type === "short_let" && payload.city === "Eti-Osa" &&
+      payload.state === "Lagos" && payload.latitude === 0 &&
+      details.data.metadata?.listing_wizard !== undefined;
+  },
+  refresh_restores_saved_form_and_step: () => {
+    const property = {
+      id: "draft-1",
+      status: "draft",
+      property_details: [{ metadata: listingWizardMetadataFromFormData(sampleDraftForm, 6) }],
+      property_media: [{ media_url: "https://media.example.test/front.webp" }],
+      property_documents: [{
+        document_url: "https://media.example.test/title.pdf",
+        file_name: "title.pdf",
+      }],
+    };
+    const snapshotFormData = property.property_details[0].metadata.listing_wizard.form_data;
+    const restored = listingFormDataFromDraft(propertyForViewer(property, "agent"));
+    return !("images" in snapshotFormData) && !("documents" in snapshotFormData) &&
+      listingWizardStepFromDraft(property) === 6 &&
+      restored.purpose === "shortlet" && restored.state === "Lagos" &&
+      restored.lga === "Eti-Osa" && restored.hasBQ === false &&
+      restored.images?.[0] === "https://media.example.test/front.webp" &&
+      restored.documents?.[0]?.url === "https://media.example.test/title.pdf";
+  },
+  public_detail_strips_wizard_snapshot: () => {
+    const route = read("app/api/properties/[id]/route.ts");
+    const secretUrl = "https://private.example.test/title-deed.pdf";
+    const viewed = propertyForViewer({
+      property_details: [{ metadata: {
+        road: { condition: "paved" },
+        bq: { has_bq: true },
+        listing_wizard: { form_data: { documents: [{ url: secretUrl }] } },
+      } }],
+      property_documents: [{ document_url: secretUrl }],
+    }, "public");
+    const response = JSON.stringify(viewed);
+    return !response.includes("listing_wizard") && !response.includes(secretUrl) &&
+      response.includes('"road"') && response.includes('"bq"') &&
+      route.includes("property: propertyForViewer(");
+  },
+  review_uses_server_saved_draft: () => {
+    const form = read("components/patterns/forms/PropertyListingForm.tsx");
+    const review = form.slice(form.indexOf("case 7:"), form.indexOf("default:", form.indexOf("case 7:")));
+    return review.includes("listingFormDataFromDraft(serverDraft)") &&
+      form.includes("setServerDraft(savedProperty)") &&
+      form.includes("setCurrentStep(listingWizardStepFromDraft(property, totalSteps))");
+  },
+  canonical_flow_uses_no_mock_save: () => {
+    const form = read("components/patterns/forms/PropertyListingForm.tsx");
+    const route = read("app/(dashboard)/listings/new/page.tsx");
+    return route.includes("<PropertyListingForm role={role} />") &&
+      !route.includes("onSaveDraft") && !route.includes("onSubmit") &&
+      form.includes("const isCanonicalDraftFlow = !propertyId && !onSubmit && !onSaveDraft") &&
+      form.includes("fetch(existingId ? `/api/properties/${existingId}` : \"/api/properties\"");
   },
 };
 
