@@ -13,6 +13,7 @@
     { "id": "partial-update-cannot-create-zero-pair", "check": "merged_zero_pair_update_rejected" },
     { "id": "single-axis-zero-update-remains-valid", "check": "single_axis_zero_update_allowed" },
     { "id": "put-submit-requires-valid-coordinate-pair", "check": "put_submit_requires_valid_pair" },
+    { "id": "put-submission-intent-uses-validated-status", "check": "put_submission_uses_validated_status" },
     { "id": "put-route-checks-merged-pair-before-conditional-write", "check": "put_route_guards_merged_pair" }
   ]
 }

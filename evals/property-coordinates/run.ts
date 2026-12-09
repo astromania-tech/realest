@@ -79,6 +79,17 @@ const checks: Record<string, () => boolean> = {
       { latitude: 6.4, longitude: 3.4 },
       { latitude: 0, longitude: 0 },
     ),
+  put_submission_uses_validated_status: () => {
+    const route = readFileSync(
+      join(root, "app", "api", "properties", "[id]", "route.ts"),
+      "utf8",
+    );
+    const parsed = route.indexOf("const validatedPropertyData = updatePropertySchema.parse(body)");
+    const submission = route.search(
+      /const isSubmission =\s*validatedPropertyData\.status !== undefined\s*&&\s*validatedPropertyData\.status !== "draft"/,
+    );
+    return parsed >= 0 && submission > parsed && !route.includes("const isSubmission = body.status");
+  },
   put_route_guards_merged_pair: () => {
     const route = readFileSync(
       join(root, "app", "api", "properties", "[id]", "route.ts"),

@@ -358,7 +358,9 @@ export async function PUT(
     const body = await request.json();
     const validatedPropertyData = updatePropertySchema.parse(body);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
-    const isSubmission = body.status !== undefined && body.status !== "draft";
+    const isSubmission =
+      validatedPropertyData.status !== undefined &&
+      validatedPropertyData.status !== "draft";
     const coordinatesChanged =
       validatedPropertyData.latitude !== undefined ||
       validatedPropertyData.longitude !== undefined;
