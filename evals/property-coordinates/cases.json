@@ -1,0 +1,19 @@
+{
+  "threshold": 1,
+  "cases": [
+    { "id": "blank-coordinate-does-not-become-zero", "check": "blank_coordinate_rejected" },
+    { "id": "partial-number-is-not-parsed", "check": "partial_number_rejected" },
+    { "id": "out-of-range-is-rejected", "check": "out_of_range_rejected" },
+    { "id": "zero-zero-is-rejected-for-submission", "check": "zero_pair_rejected" },
+    { "id": "zero-latitude-with-valid-longitude-is-allowed", "check": "zero_latitude_allowed" },
+    { "id": "zero-longitude-with-valid-latitude-is-allowed", "check": "zero_longitude_allowed" },
+    { "id": "coordinate-free-draft-remains-valid", "check": "coordinate_free_draft_allowed" },
+    { "id": "partial-update-schema-remains-usable", "check": "partial_update_supported" },
+    { "id": "explicit-zero-pair-update-is-rejected", "check": "zero_pair_update_rejected" },
+    { "id": "partial-update-cannot-create-zero-pair", "check": "merged_zero_pair_update_rejected" },
+    { "id": "single-axis-zero-update-remains-valid", "check": "single_axis_zero_update_allowed" },
+    { "id": "put-submit-requires-valid-coordinate-pair", "check": "put_submit_requires_valid_pair" },
+    { "id": "put-submission-intent-uses-validated-write-state", "check": "put_submission_uses_validated_write_state" },
+    { "id": "put-route-checks-merged-pair-before-conditional-write", "check": "put_route_guards_merged_pair" }
+  ]
+}
