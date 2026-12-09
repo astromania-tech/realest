@@ -72,7 +72,7 @@ export const openApiGET: OpenApiMetadata = {
 export const openApiPOST: OpenApiMetadata = {
   method: "post",
   summary: "Upload property document",
-  description: "Upload property verification documents (title deeds, permits, etc). Only owner can upload. Triggers ML validation service.",
+  description: "Upload property verification documents (title deeds, permits, etc). The listing owner, assigned agent, or admin can upload. Triggers ML validation service.",
   tags: ["Properties"],
   security: [{ bearerAuth: [] }],
   parameters: [

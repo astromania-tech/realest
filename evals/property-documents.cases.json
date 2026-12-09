@@ -6,6 +6,8 @@
     { "id": "failed_metadata_is_not_success", "check": "api_error_surfaces" },
     { "id": "failed_or_untyped_upload_is_blocked", "check": "upload_preflight_blocks" },
     { "id": "property_papers_are_not_agent_licenses", "check": "license_is_separate" },
-    { "id": "papers_are_saved_before_listing_submission", "check": "form_saves_before_submit" }
+    { "id": "papers_are_saved_before_listing_submission", "check": "form_saves_before_submit" },
+    { "id": "draft-recovery-is-user-scoped-and-transient-errors-preserve-pointer", "check": "draft_recovery_scoped_and_transient_errors_preserved" },
+    { "id": "openapi-documents-upload-permissions-match-route", "check": "openapi_matches_upload_permissions" }
   ]
 }

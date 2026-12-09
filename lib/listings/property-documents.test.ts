@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { draftPropertyStorageKey } from "@/lib/listings/draft-property-storage";
 import {
   PROPERTY_DOCUMENT_TYPES,
   canUploadPropertyDocuments,
@@ -103,4 +104,26 @@ test("the canonical form blocks unpersisted document success and uses the saved 
   assert.match(form, /Save metadata against the already-created draft before changing it to/);
   assert.match(form, /disabled=\{!draftPropertyId \|\| isDraftCreating\}/);
   assert.ok(form.indexOf("persistPropertyDocument(draftPropertyId") < form.indexOf("status: 'pending_ml_validation'"));
+});
+
+
+test("draft recovery IDs are namespaced by authenticated user", () => {
+  assert.equal(draftPropertyStorageKey("user-a"), "draftPropertyId_user-a");
+  assert.notEqual(draftPropertyStorageKey("user-a"), draftPropertyStorageKey("user-b"));
+
+  const form = readFileSync("components/patterns/forms/PropertyListingForm.tsx", "utf8");
+  assert.match(form, /useAuth\(\)/);
+  assert.match(form, /draftPropertyStorageKey\(authUser\.id\)/);
+  assert.doesNotMatch(form, /localStorage\.(?:getItem|setItem|removeItem)\(['"]draftPropertyId['"]\)/);
+  assert.match(form, /res\.status === 404/);
+  assert.match(form, /keeping its recovery ID/);
+});
+
+
+test("OpenAPI describes owner, assigned-agent, and admin document uploads", () => {
+  const route = readFileSync("app/api/properties/[id]/documents/route.ts", "utf8");
+  const generated = readFileSync("lib/openapi/generated.json", "utf8");
+  const expected = "The listing owner, assigned agent, or admin can upload.";
+  assert.ok(route.includes(expected));
+  assert.ok(generated.includes(expected));
 });

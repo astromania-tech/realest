@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { cn } from "@/lib/utils";
 import { RealEstButton } from "@/components/heroui/RealEstButton";
 import {
@@ -21,6 +22,7 @@ import {
   ProgressRing,
 } from "@/components/untitledui/StatusComponents";
 import { usePropertyListingForm } from "@/lib/hooks/usePropertyListingForm";
+import { draftPropertyStorageKey } from "@/lib/listings/draft-property-storage";
 import { useFileUpload } from "@/lib/hooks/useFileUpload";
 import type { PropertyListingValues } from "@/lib/validations/property";
 import {
@@ -56,7 +58,20 @@ export function PropertyListingForm({
   const [identityOpen, setIdentityOpen] = useState(false);
   const draftCreateStarted = React.useRef(false);
   const pathname = usePathname();
+  const { user: authUser, isLoading: authLoading } = useAuth();
+  const draftStorageKey = authUser?.id ? draftPropertyStorageKey(authUser.id) : null;
+  const previousDraftUserId = React.useRef<string | null>(authUser?.id ?? null);
   const identityHref = pathname.startsWith("/agent") ? "/agent/identity" : "/owner/identity";
+
+  React.useEffect(() => {
+    if (authLoading) return;
+    const nextUserId = authUser?.id ?? null;
+    if (previousDraftUserId.current !== nextUserId) {
+      previousDraftUserId.current = nextUserId;
+      setDraftPropertyId(propertyId);
+      draftCreateStarted.current = false;
+    }
+  }, [authLoading, authUser?.id, propertyId]);
 
   // Use custom form hook with validation
   const {
@@ -153,7 +168,7 @@ export function PropertyListingForm({
 
   // Create draft property when user reaches Step 5 (images) or Step 6 (documents)
   React.useEffect(() => {
-    if (draftPropertyId || propertyId || currentStep < 5 || draftCreateStarted.current) return;
+    if (authLoading || !authUser || draftPropertyId || propertyId || currentStep < 5 || draftCreateStarted.current) return;
     draftCreateStarted.current = true;
 
     async function createDraftProperty() {
@@ -215,7 +230,7 @@ export function PropertyListingForm({
         setDraftPropertyId(property.id);
         
         // Persist to localStorage for recovery
-        localStorage.setItem('draftPropertyId', property.id);
+        if (draftStorageKey) localStorage.setItem(draftStorageKey, property.id);
       } catch (error) {
         draftCreateStarted.current = false;
         console.error('Failed to create draft property:', error);
@@ -226,30 +241,30 @@ export function PropertyListingForm({
     }
 
     createDraftProperty();
-    }, [currentStep, draftPropertyId, propertyId]);
-  // Recover draft property ID from localStorage on mount
+    }, [authLoading, authUser?.id, currentStep, draftPropertyId, draftStorageKey, propertyId]);
+  // Recover only this signed-in user's saved draft. Preserve its pointer on
+  // network/server errors so temporary outages do not lose recovery state.
   React.useEffect(() => {
-    if (!propertyId && !draftPropertyId) {
-      const savedDraftId = localStorage.getItem('draftPropertyId');
-      if (savedDraftId) {
-        // Validate that the draft property still exists
-        fetch(`/api/properties/${savedDraftId}`)
-          .then(res => {
-            if (res.ok) {
-              setDraftPropertyId(savedDraftId);
-              console.log('✅ Recovered draft property from localStorage:', savedDraftId);
-            } else {
-              console.warn('⚠️ Stale draft property ID in localStorage, clearing:', savedDraftId);
-              localStorage.removeItem('draftPropertyId');
-            }
-          })
-          .catch(err => {
-            console.error('❌ Error validating draft property:', err);
-            localStorage.removeItem('draftPropertyId');
-          });
-      }
-    }
-  }, [propertyId, draftPropertyId]);
+    if (authLoading || !draftStorageKey || propertyId || draftPropertyId) return;
+    const savedDraftId = localStorage.getItem(draftStorageKey);
+    if (!savedDraftId) return;
+
+    fetch("/api/properties/" + savedDraftId)
+      .then((res) => {
+        if (res.ok) {
+          setDraftPropertyId(savedDraftId);
+          console.log("Recovered draft property from localStorage:", savedDraftId);
+        } else if (res.status === 404) {
+          console.warn("Stale draft property ID in localStorage, clearing:", savedDraftId);
+          localStorage.removeItem(draftStorageKey);
+        } else {
+          console.warn("Could not validate saved draft yet; keeping its recovery ID:", res.status);
+        }
+      })
+      .catch((error) => {
+        console.error("Error validating draft property; keeping its recovery ID:", error);
+      });
+  }, [authLoading, draftStorageKey, draftPropertyId, propertyId]);
 
   const nigerianStates = [
     "Abia",
@@ -492,7 +507,9 @@ export function PropertyListingForm({
       }
 
       // Success - clear draft from localStorage
-      localStorage.removeItem('draftPropertyId');
+      if (draftStorageKey && localStorage.getItem(draftStorageKey) === newPropertyId) {
+        localStorage.removeItem(draftStorageKey);
+      }
       console.log('Property published successfully:', newPropertyId);
     } catch (error) {
       console.error('Property submission error:', error);

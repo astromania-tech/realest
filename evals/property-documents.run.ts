@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { draftPropertyStorageKey } from "../lib/listings/draft-property-storage";
 import {
   PROPERTY_DOCUMENT_TYPES,
   canUploadPropertyDocuments,
@@ -58,6 +59,20 @@ const checks: Record<string, () => boolean | Promise<boolean>> = {
   license_is_separate: () => {
     const values = PROPERTY_DOCUMENT_TYPES.map(({ value }) => value);
     return values.includes("title_deed") && !values.includes("agent_license" as never);
+  },
+  draft_recovery_scoped_and_transient_errors_preserved: () => {
+    const form = readFileSync(join(ROOT, "components", "patterns", "forms", "PropertyListingForm.tsx"), "utf8");
+    return draftPropertyStorageKey("user-a") === "draftPropertyId_user-a" &&
+      draftPropertyStorageKey("user-a") !== draftPropertyStorageKey("user-b") &&
+      form.includes("draftPropertyStorageKey(authUser.id)") &&
+      form.includes("if (res.status === 404)") &&
+      form.includes("keeping its recovery ID");
+  },
+  openapi_matches_upload_permissions: () => {
+    const route = readFileSync(join(ROOT, "app", "api", "properties", "[id]", "documents", "route.ts"), "utf8");
+    const generated = readFileSync(join(ROOT, "lib", "openapi", "generated.json"), "utf8");
+    return route.includes("The listing owner, assigned agent, or admin can upload.") &&
+      generated.includes("The listing owner, assigned agent, or admin can upload.");
   },
   form_saves_before_submit: () => {
     const form = readFileSync(join(ROOT, "components", "patterns", "forms", "PropertyListingForm.tsx"), "utf8");
