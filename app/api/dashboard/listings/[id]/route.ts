@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
+import { parseClientListingWriteState } from "@/lib/listings/write-status";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -30,7 +31,7 @@ export const openApiGET: OpenApiMetadata = {
 export const openApiPUT: OpenApiMetadata = {
   method: 'put',
   summary: 'Update dashboard property',
-  description: 'Update owner-managed property fields before verification.',
+  description: 'Update owner-managed property fields. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.',
   tags: ['Dashboard'],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -46,6 +47,7 @@ export const openApiPUT: OpenApiMetadata = {
   },
   responses: {
     '200': { description: 'Property updated successfully' },
+    '400': { description: 'Invalid data or unsupported listing state' },
     '401': { description: 'Unauthorized' },
     '403': { description: 'Forbidden - Property owners only' },
     '404': { description: 'Property not found or access denied' },
@@ -179,9 +181,13 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
     // Parse request body
     const updates = await request.json();
+    const writeState = parseClientListingWriteState(updates)
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 })
+    }
 
     // Prevent updating certain fields that should be managed by the system
-    const protectedFields = ["id", "owner_id", "status", "verified_at", "created_at"];
+    const protectedFields = ["id", "owner_id", "status", "verification_status", "verified_at", "created_at"];
     const filteredUpdates = Object.fromEntries(
       Object.entries(updates).filter(([key]) => !protectedFields.includes(key)),
     );
@@ -202,7 +208,11 @@ export async function PUT(request: Request, { params }: RouteParams) {
         id: propertyId,
         ...(ownerIdFilterPut ? { owner_id: ownerIdFilterPut } : {}),
       },
-      data: { ...filteredUpdates, updated_at: new Date() },
+      data: {
+        ...filteredUpdates,
+        ...(writeState.status !== undefined ? { status: writeState.status } : {}),
+        updated_at: new Date(),
+      },
     });
 
     if (property.count === 0) {

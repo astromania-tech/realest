@@ -508,7 +508,7 @@
       "post": {
         "method": "post",
         "summary": "Create new property listing",
-        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Drafts stay editable; submitted listings are automatically queued for ML validation.",
+        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. The server maps draft and submit intents to their permitted listing states and controls verification outcomes.",
         "tags": [
           "Properties"
         ],
@@ -519,7 +519,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "Property details for creation",
+          "description": "Property details for creation. The optional status intent is draft or pending_ml_validation; verification_status is server-managed.",
           "content": {
             "application/json": {
               "schema": {
@@ -998,7 +998,7 @@
       "put": {
         "method": "put",
         "summary": "Update property details",
-        "description": "Update property details before verification. Only available for draft or pending properties. Requires owner role.",
+        "description": "Update property details before verification. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.",
         "tags": [
           "Properties"
         ],
@@ -3312,7 +3312,7 @@
       "post": {
         "method": "post",
         "summary": "Create dashboard property",
-        "description": "Create a new property listing from the owner dashboard. An owner or agent must already have Youverify identity approval.",
+        "description": "Create a draft property listing from the dashboard. An owner or agent must already have Youverify identity approval. Listing and verification outcomes are server-managed.",
         "tags": [
           "Dashboard - Listings"
         ],
@@ -3699,7 +3699,7 @@
       "put": {
         "method": "put",
         "summary": "Update dashboard property",
-        "description": "Update owner-managed property fields before verification.",
+        "description": "Update owner-managed property fields. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.",
         "tags": [
           "Dashboard - Listings"
         ],
@@ -3733,6 +3733,9 @@
         "responses": {
           "200": {
             "description": "Property updated successfully"
+          },
+          "400": {
+            "description": "Invalid data or unsupported listing state"
           },
           "401": {
             "description": "Unauthorized"

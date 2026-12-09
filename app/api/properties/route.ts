@@ -19,6 +19,7 @@ import {
   listingSubmitRateMessage,
   rejectCooldownSince,
 } from "@/lib/trust/listing-resubmit-limit";
+import { parseClientListingWriteState } from "@/lib/listings/write-status";
 
 const searchQuerySchema = z.object({
   query: z.string().optional(),
@@ -297,12 +298,12 @@ export async function GET(request: NextRequest) {
 export const openApiPOST: OpenApiMetadata = {
   method: 'post',
   summary: 'Create new property listing',
-    description: 'Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Drafts stay editable; submitted listings are automatically queued for ML validation.',
+    description: 'Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. The server maps draft and submit intents to their permitted listing states and controls verification outcomes.',
   tags: ['Properties'],
   security: [{ bearerAuth: [] }],
   requestBody: {
     required: true,
-    description: 'Property details for creation',
+    description: 'Property details for creation. The optional status intent is draft or pending_ml_validation; verification_status is server-managed.',
     content: {
       'application/json': {
         schema: {
@@ -394,9 +395,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const isDraft = body.status === "draft";
+    const writeState = parseClientListingWriteState(body);
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 });
+    }
+
+    const isDraft = writeState.status === "draft";
     const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
-    const nextStatus = isDraft ? "draft" : "pending_ml_validation";
+    const nextStatus = writeState.status === "draft" ? "draft" : "pending_ml_validation";
 
     let postalCode = validatedData.postal_code;
     if (postalCode) {

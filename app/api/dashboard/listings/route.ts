@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { propertyListingSchema } from '@/lib/validations/property'
 import { assertListingKyc } from '@/lib/kyc/store'
 import type { OpenApiMetadata } from '@/lib/openapi/route-metadata'
+import { parseClientListingWriteState } from '@/lib/listings/write-status'
 
 const querySchema = z.object({
   page: z.string().optional().transform(val => val ? parseInt(val) : 1),
@@ -36,7 +37,7 @@ export const openApiGET: OpenApiMetadata = {
 export const openApiPOST: OpenApiMetadata = {
   method: 'post',
   summary: 'Create dashboard property',
-  description: 'Create a new property listing from the owner dashboard. An owner or agent must already have Youverify identity approval.',
+  description: 'Create a draft property listing from the dashboard. An owner or agent must already have Youverify identity approval. Listing and verification outcomes are server-managed.',
   tags: ['Dashboard'],
   security: [{ bearerAuth: [] }],
   requestBody: {
@@ -219,6 +220,17 @@ export async function POST(request: Request) {
 
     // Parse and validate request body
     const body = await request.json()
+    const writeState = parseClientListingWriteState(body)
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 })
+    }
+    if (writeState.status !== undefined && writeState.status !== "draft") {
+      return NextResponse.json(
+        { error: "New dashboard listings must be created as drafts" },
+        { status: 400 },
+      )
+    }
+
     const validationResult = propertyListingSchema.safeParse(body)
 
     if (!validationResult.success) {

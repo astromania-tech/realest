@@ -9,6 +9,7 @@ import {
   propertyDetailsSchema 
 } from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
+import { parseClientListingWriteState } from "@/lib/listings/write-status";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -228,7 +229,7 @@ const updatePropertyDetailsSchema = propertyDetailsSchema.partial();
 export const openApiPUT: OpenApiMetadata = {
   method: 'put',
   summary: 'Update property details',
-  description: 'Update property details before verification. Only available for draft or pending properties. Requires owner role.',
+  description: 'Update property details before verification. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.',
   tags: ['Properties'],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -339,16 +340,26 @@ export async function PUT(
     }
 
     const body = await request.json();
+    const writeState = parseClientListingWriteState(body);
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 });
+    }
+
     const validatedPropertyData = updatePropertySchema.parse(body);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
 
     // Update root property fields
-    const propertyFields = Object.keys(validatedPropertyData).filter(key => !["images", "documents"].includes(key));
+    const { status: _clientStatus, verification_status: _clientVerificationStatus, ...validatedListingFields } = validatedPropertyData;
+    const propertyFields = Object.keys(validatedListingFields).filter(key => !["images", "documents"].includes(key));
     let updatedProperty: any = property;
-    if (propertyFields.length > 0) {
+    if (propertyFields.length > 0 || writeState.status !== undefined) {
       updatedProperty = await prisma.properties.update({
         where: { id },
-        data: { ...validatedPropertyData as any, updated_at: new Date() },
+        data: {
+          ...validatedListingFields as any,
+          ...(writeState.status !== undefined ? { status: writeState.status } : {}),
+          updated_at: new Date(),
+        },
       });
     }
 
