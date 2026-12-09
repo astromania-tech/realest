@@ -1067,7 +1067,7 @@
             }
           },
           "400": {
-            "description": "Invalid data or property is already verified",
+            "description": "Invalid data, zero coordinate pair, or property is already verified",
             "content": {
               "application/json": {
                 "schema": {
@@ -1088,6 +1088,16 @@
           },
           "404": {
             "description": "Property not found or access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Property coordinates changed during the update; reload and retry",
             "content": {
               "application/json": {
                 "schema": {

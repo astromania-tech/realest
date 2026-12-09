@@ -43,7 +43,8 @@ test("draft recovery storage is scoped to the authenticated user", () => {
 test("property updates write with the validated route UUID", () => {
   const route = read("app/api/properties/[id]/route.ts");
   assert.match(route, /const propertyId = propertyIdResult\.data/);
-  assert.match(route, /where: \{ id: propertyId \}[\s\S]{0,140}data:/);
+  assert.match(route, /updateMany\(\{\s*where: \{[\s\S]{0,100}id: propertyId,/);
+  assert.match(route, /update\(\{\s*where: \{ id: propertyId \},\s*data\s*\}/);
   assert.doesNotMatch(route, /prisma\.properties\.update\(\{\s*where: \{ id \}/);
 });
 

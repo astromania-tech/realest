@@ -23,6 +23,63 @@ export const optionalNipostPostalCode = z
 // Regex for Nigerian phone numbers (+234 or 080...)
 const phoneRegex = /^(\+234|0)[789][01]\d{8}$/;
 
+const DECIMAL_COORDINATE_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+
+/** Parse a user-entered coordinate without accepting parseFloat's partial matches. */
+export function parseCoordinateInput(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : undefined;
+  }
+
+  if (typeof value !== "string") return undefined;
+
+  const normalized = value.trim();
+  if (!DECIMAL_COORDINATE_PATTERN.test(normalized)) return undefined;
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function coordinateSchema(axis: "Latitude" | "Longitude", min: number, max: number) {
+  return z.preprocess(
+    (value) => (typeof value === "string" ? parseCoordinateInput(value) : value),
+    z
+      .number({ invalid_type_error: `Enter a valid ${axis.toLowerCase()}.` })
+      .finite(`Enter a finite ${axis.toLowerCase()}.`)
+      .min(min, `${axis} must be at least ${min}.`)
+      .max(max, `${axis} must be at most ${max}.`),
+  );
+}
+
+export function isZeroCoordinatePairAfterUpdate(
+  current: { latitude: number | null; longitude: number | null },
+  update: { latitude?: number; longitude?: number },
+): boolean {
+  const latitude = update.latitude === undefined ? current.latitude : update.latitude;
+  const longitude = update.longitude === undefined ? current.longitude : update.longitude;
+  return latitude === 0 && longitude === 0;
+}
+
+export function isValidCoordinatePairAfterUpdate(
+  current: { latitude: number | null; longitude: number | null },
+  update: { latitude?: number; longitude?: number },
+): boolean {
+  const latitude = update.latitude === undefined ? current.latitude : update.latitude;
+  const longitude = update.longitude === undefined ? current.longitude : update.longitude;
+
+  return (
+    typeof latitude === "number" &&
+    Number.isFinite(latitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    typeof longitude === "number" &&
+    Number.isFinite(longitude) &&
+    longitude >= -180 &&
+    longitude <= 180 &&
+    !(latitude === 0 && longitude === 0)
+  );
+}
+
 // Validation schemas for Nigerian market requirements
 const MetadataSchema = z.object({
   utilities: z.object({
@@ -86,7 +143,7 @@ const MetadataSchema = z.object({
   }).optional()
 }).passthrough();
 
-export const propertyListingSchema = z.object({
+const propertyListingBaseSchema = z.object({
   // 1. Basic Information (Root Level)
   title: z.string().min(10, "Title must be at least 10 characters").max(100),
   description: z.string().min(50, "Description must be at least 50 characters"),
@@ -107,8 +164,8 @@ export const propertyListingSchema = z.object({
   state: z.string().min(2, "Select a valid state"), 
   postal_code: optionalNipostPostalCode,
   country: z.string().default("NG"),
-  latitude: z.coerce.number().min(-90).max(90), 
-  longitude: z.coerce.number().min(-180).max(180),
+  latitude: coordinateSchema("Latitude", -90, 90),
+  longitude: coordinateSchema("Longitude", -180, 180),
 
   // 3. Property Dimensions & Specifications
   bedrooms: z.coerce.number().min(0).optional(),
@@ -136,10 +193,32 @@ export const propertyListingSchema = z.object({
   documents: z.array(z.any()).optional(),
 });
 
-/** Client updates may change listing details, but verification outcomes are server-owned. */
-export const propertyListingUpdateSchema = propertyListingSchema
+/** Full listing submission rules. */
+export const propertyListingSchema = propertyListingBaseSchema.superRefine(
+  ({ latitude, longitude }, ctx) => {
+    if (latitude === 0 && longitude === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["latitude"],
+        message: "Enter a property location; (0, 0) is not a valid listing location.",
+      });
+    }
+  },
+);
+
+/** PUT accepts partial fields while rejecting an explicit zero pair. */
+export const propertyListingUpdateSchema = propertyListingBaseSchema
   .partial()
-  .omit({ verification_status: true });
+  .omit({ verification_status: true })
+  .superRefine(({ latitude, longitude }, ctx) => {
+    if (latitude === 0 && longitude === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["latitude"],
+        message: "Latitude and longitude cannot both be 0.",
+      });
+    }
+  });
 
 export const propertyDetailsSchema = z.object({
   parking_spaces: z.coerce.number().int().min(0).optional(),
@@ -182,8 +261,8 @@ export const propertyDraftSchema = z.object({
   state: z.string().optional(),
   postal_code: optionalNipostPostalCode,
   country: z.string().default("NG"),
-  latitude: z.coerce.number().min(-90).max(90).optional(),
-  longitude: z.coerce.number().min(-180).max(180).optional(),
+  latitude: coordinateSchema("Latitude", -90, 90).optional(),
+  longitude: coordinateSchema("Longitude", -180, 180).optional(),
   
   bedrooms: z.coerce.number().min(0).optional(),
   bathrooms: z.coerce.number().min(0).optional(),

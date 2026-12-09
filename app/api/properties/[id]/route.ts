@@ -6,6 +6,8 @@ import { z } from "zod";
 import { isPublicListing, propertyForViewer } from "@/lib/listings/public-listing";
 import { canManageListing } from "@/lib/listings/property-access";
 import { 
+  isValidCoordinatePairAfterUpdate,
+  isZeroCoordinatePairAfterUpdate,
   propertyDraftUpdateSchema,
   propertyListingUpdateSchema,
   propertyDetailsSchema 
@@ -285,7 +287,7 @@ export const openApiPUT: OpenApiMetadata = {
       },
     },
     '400': {
-      description: 'Invalid data or property is already verified',
+      description: 'Invalid data, zero coordinate pair, or property is already verified',
       content: {
         'application/json': {
           schema: { $ref: '#/components/schemas/Error' },
@@ -302,6 +304,14 @@ export const openApiPUT: OpenApiMetadata = {
     },
     '404': {
       description: 'Property not found or access denied',
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/Error' },
+        },
+      },
+    },
+    '409': {
+      description: 'Property coordinates changed during the update; reload and retry',
       content: {
         'application/json': {
           schema: { $ref: '#/components/schemas/Error' },
@@ -332,7 +342,14 @@ export async function PUT(
     // Check ownership via Prisma
     const property = await prisma.properties.findUnique({
       where: { id: propertyId },
-      select: { owner_id: true, agent_id: true, status: true, verification_status: true },
+      select: {
+        owner_id: true,
+        agent_id: true,
+        status: true,
+        verification_status: true,
+        latitude: true,
+        longitude: true,
+      },
     });
 
     const ownerRecordPut = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
@@ -360,16 +377,72 @@ export async function PUT(
       ? propertyDraftUpdateSchema.parse(body)
       : updatePropertySchema.parse(body);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
+    const isSubmission =
+      validatedPropertyData.status !== undefined &&
+      validatedPropertyData.status !== "draft";
+    const coordinatesChanged =
+      validatedPropertyData.latitude !== undefined ||
+      validatedPropertyData.longitude !== undefined;
+
+    if (
+      coordinatesChanged &&
+      isZeroCoordinatePairAfterUpdate(
+        {
+          latitude: property.latitude === null ? null : Number(property.latitude),
+          longitude: property.longitude === null ? null : Number(property.longitude),
+        },
+        validatedPropertyData,
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Property coordinates cannot be (0, 0)." },
+        { status: 400 },
+      );
+    }
+
+    if (
+      isSubmission &&
+      !isValidCoordinatePairAfterUpdate(
+        {
+          latitude: property.latitude === null ? null : Number(property.latitude),
+          longitude: property.longitude === null ? null : Number(property.longitude),
+        },
+        validatedPropertyData,
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Add a valid property location before submitting this listing." },
+        { status: 400 },
+      );
+    }
 
     // Update root property fields
     const propertyFields = Object.keys(validatedPropertyData).filter(key => !["images", "documents"].includes(key));
     let updatedProperty: any = property;
     if (propertyFields.length > 0) {
       const { listing_source: _listingSource, ...fieldsToUpdate } = validatedPropertyData;
-      updatedProperty = await prisma.properties.update({
-        where: { id: propertyId },
-        data: { ...fieldsToUpdate as any, updated_at: new Date() },
-      });
+      const data = { ...fieldsToUpdate as any, updated_at: new Date() };
+      if (coordinatesChanged || isSubmission) {
+        const result = await prisma.properties.updateMany({
+          where: {
+            id: propertyId,
+            latitude: property.latitude,
+            longitude: property.longitude,
+            status: property.status,
+            verification_status: property.verification_status,
+          },
+          data,
+        });
+        if (result.count === 0) {
+          return NextResponse.json(
+            { error: "Property coordinates changed. Reload and try again." },
+            { status: 409 },
+          );
+        }
+        updatedProperty = await prisma.properties.findUnique({ where: { id: propertyId } });
+      } else {
+        updatedProperty = await prisma.properties.update({ where: { id: propertyId }, data });
+      }
     }
 
     // Update property details
