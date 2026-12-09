@@ -6,6 +6,12 @@ import { AlertCircle, X } from "lucide-react"
 import { Card } from "@heroui/react"
 import { Button as BrandButton } from "@/components/ui/button"
 import { listingFormError, listingFormErrorTitle } from "@/lib/listings/form-error"
+import { ListingLocationPinControl } from "@/components/listings/ListingLocationPinControl"
+import {
+  hasConfirmedListingPin,
+  listingLocationKey,
+  type ListingPin,
+} from "@/lib/listings/location-pin"
 import { Textarea, Input, Checkbox } from "../ui"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
@@ -17,6 +23,8 @@ export type PropertyFormValues = {
   address: string
   state: string
   city: string
+  latitude?: number
+  longitude?: number
   property_type: string
   listing_type: string
   price: number
@@ -52,7 +60,7 @@ const PROPERTY_TYPES = [
 
 const PRICE_FREQ = [
   { value: "sale", label: "Outright Sale" },
-  { value: "annual", label: "Per Year" },
+  { value: "yearly", label: "Per Year" },
   { value: "monthly", label: "Per Month" },
   { value: "nightly", label: "Per Night" },
 ]
@@ -77,6 +85,7 @@ export function PropertyForm({ initial, mode, role = "agent" }: { initial?: Part
   const supabase = createClient()
   const [loading, setLoading] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [confirmedPin, setConfirmedPin] = useState<ListingPin | null>(null)
   const [stage, setStage] = useState(1)
   const [propertyId, setPropertyId] = useState<string | null>(initial?.id ?? null)
   
@@ -91,9 +100,13 @@ export function PropertyForm({ initial, mode, role = "agent" }: { initial?: Part
     address: initial?.address ?? "",
     state: initial?.state ?? "Lagos",
     city: initial?.city ?? "",
+    latitude: undefined,
+    longitude: undefined,
     property_type: initial?.property_type ?? "house",
     price: initial?.price ?? 0,
-    price_frequency: (initial?.price_frequency as string) ?? "annual",
+    price_frequency: initial?.price_frequency === "annual"
+      ? "yearly"
+      : (initial?.price_frequency as string) ?? "yearly",
     listing_type: (initial?.listing_type as string) ?? "for_rent",
     bedrooms: initial?.bedrooms,
     bathrooms: initial?.bathrooms,
@@ -107,19 +120,34 @@ export function PropertyForm({ initial, mode, role = "agent" }: { initial?: Part
 
   useEffect(() => {
     if (initial) {
-      setValues((v) => ({ ...v, ...initial }))
+      setValues((v) => ({ ...v, ...initial, latitude: undefined, longitude: undefined }))
     }
   }, [initial])
+
+  const addressKey = listingLocationKey(values)
+  const locationQuery = [values.address, values.city, values.state].filter(Boolean).join(", ")
 
   const isLand = values.property_type === "land"
   const isCommercial = ["commercial", "warehouse", "event_center"].includes(values.property_type)
 
   const handleTextChange = (field: keyof PropertyFormValues) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setValues({ ...values, [field]: e.target.value })
+    const locationChanged = ["address", "city", "state"].includes(field)
+    setValues((current) => ({
+      ...current,
+      [field]: e.target.value,
+      ...(locationChanged ? { latitude: undefined, longitude: undefined } : {}),
+    }))
+    if (locationChanged) setConfirmedPin(null)
   }
 
   const handleSelectChange = (field: keyof PropertyFormValues) => (e: ChangeEvent<HTMLSelectElement>) => {
-    setValues({ ...values, [field]: e.target.value })
+    const locationChanged = ["address", "city", "state"].includes(field)
+    setValues((current) => ({
+      ...current,
+      [field]: e.target.value,
+      ...(locationChanged ? { latitude: undefined, longitude: undefined } : {}),
+    }))
+    if (locationChanged) setConfirmedPin(null)
   }
 
   const handleNumberChange = (field: keyof PropertyFormValues) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -208,6 +236,12 @@ export function PropertyForm({ initial, mode, role = "agent" }: { initial?: Part
   }
 
   async function handleStage3() {
+    if (!hasConfirmedListingPin(confirmedPin, addressKey)) {
+      showFormError("Find and confirm a valid location pin for this address before submitting.")
+      setStage(1)
+      return
+    }
+
     if (!docFile) {
       if (!confirm("No documents uploaded. Your property may be rejected. Submit anyway?")) {
         return
@@ -240,7 +274,11 @@ export function PropertyForm({ initial, mode, role = "agent" }: { initial?: Part
       const res = await fetch(`/api/dashboard/listings/${propertyId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "pending_ml_validation" })
+        body: JSON.stringify({
+          status: "pending_ml_validation",
+          latitude: values.latitude,
+          longitude: values.longitude,
+        })
       })
       const message = await responseError(res, "Failed to submit property")
       if (message) {
@@ -391,6 +429,22 @@ export function PropertyForm({ initial, mode, role = "agent" }: { initial?: Part
           onChange={handleTextChange("city")}
           required
         />
+        <div className="md:col-span-2">
+          <ListingLocationPinControl
+            query={locationQuery}
+            addressKey={addressKey}
+            confirmedPin={confirmedPin}
+            onConfirm={(pin) => {
+              setConfirmedPin(pin)
+              setValues((current) => ({
+                ...current,
+                latitude: pin.latitude,
+                longitude: pin.longitude,
+              }))
+              setFormError(null)
+            }}
+          />
+        </div>
         <div>
           <label className="block text-sm font-medium mb-1">Property Type</label>
           <select

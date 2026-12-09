@@ -13,6 +13,7 @@ import { prisma } from '@/lib/prisma';
 import { renderEmailFull } from '@/emails';
 import { Resend } from 'resend';
 import { interpolateSubject } from '@/lib/utils/interpolateSubject';
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from '@/lib/emailDevLogger';
 import type { OpenApiMetadata } from '@/lib/openapi/route-metadata';
 
 export const openApiPOST: OpenApiMetadata = {
@@ -86,7 +87,7 @@ export async function POST(
     return NextResponse.json({ error: 'template_name is required' }, { status: 400 });
   }
 
-  if (!process.env.RESEND_API_KEY) {
+  if (!process.env.RESEND_API_KEY && !isEmailDevPrintMode()) {
     return NextResponse.json({ error: 'Email service not configured' }, { status: 500 });
   }
 
