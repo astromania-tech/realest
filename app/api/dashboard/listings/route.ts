@@ -2,7 +2,8 @@ import { createClient } from '@/lib/supabase/server'
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { propertyListingSchema } from '@/lib/validations/property'
+import { propertyDraftSchema } from '@/lib/validations/property'
+import { hasValidOptionalListingPin } from '@/lib/listings/location-pin'
 import { assertListingKyc } from '@/lib/kyc/store'
 import type { OpenApiMetadata } from '@/lib/openapi/route-metadata'
 
@@ -219,7 +220,13 @@ export async function POST(request: Request) {
 
     // Parse and validate request body
     const body = await request.json()
-    const validationResult = propertyListingSchema.safeParse(body)
+    if (!hasValidOptionalListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: 'Provide a complete, valid location pin or omit coordinates while saving a draft.', code: 'listing_pin_invalid' },
+        { status: 422 }
+      )
+    }
+    const validationResult = propertyDraftSchema.safeParse(body)
 
     if (!validationResult.success) {
       return NextResponse.json(
@@ -275,6 +282,8 @@ export async function POST(request: Request) {
     const property = await prisma.properties.create({
       data: {
         ...validPropertyData,
+        description: propertyData.description ?? '',
+        state: propertyData.state ?? '',
         owner_id: ownerId,
         agent_id: agentId,
         status: 'draft',

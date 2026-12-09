@@ -1,6 +1,6 @@
 // realest/app/api/properties/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { isPublicListing, propertyForViewer } from "@/lib/listings/public-listing";
@@ -8,6 +8,11 @@ import {
   propertyListingSchema, 
   propertyDetailsSchema 
 } from "@/lib/validations/property";
+import {
+  hasValidOptionalListingPin,
+  hasValidPinAfterUpdate,
+  listingLocationChanged,
+} from "@/lib/listings/location-pin";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
@@ -307,7 +312,6 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -323,7 +327,17 @@ export async function PUT(
     // Check ownership via Prisma
     const property = await prisma.properties.findUnique({
       where: { id: propertyId },
-      select: { owner_id: true, agent_id: true, status: true, verification_status: true },
+      select: {
+        owner_id: true,
+        agent_id: true,
+        status: true,
+        verification_status: true,
+        address: true,
+        city: true,
+        state: true,
+        latitude: true,
+        longitude: true,
+      },
     });
 
     const ownerRecordPut = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
@@ -339,6 +353,32 @@ export async function PUT(
     }
 
     const body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid property update" }, { status: 400 });
+    }
+    const hasRequestedPin = Object.prototype.hasOwnProperty.call(body, "latitude") ||
+      Object.prototype.hasOwnProperty.call(body, "longitude");
+    if (!hasValidOptionalListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
+        { status: 422 },
+      );
+    }
+    const locationChanged = listingLocationChanged(property, body);
+    const isSubmitting = body.status === "pending_ml_validation";
+    if (
+      isSubmitting &&
+      !hasValidPinAfterUpdate({
+        requestedLatitude: body.latitude,
+        requestedLongitude: body.longitude,
+        hasRequestedPin,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Find and confirm a valid location pin for this address before submitting.", code: "listing_pin_required" },
+        { status: 422 },
+      );
+    }
     const validatedPropertyData = updatePropertySchema.parse(body);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
 
@@ -348,7 +388,15 @@ export async function PUT(
     if (propertyFields.length > 0) {
       updatedProperty = await prisma.properties.update({
         where: { id },
-        data: { ...validatedPropertyData as any, updated_at: new Date() },
+        data: {
+          ...validatedPropertyData as any,
+          ...(hasRequestedPin
+            ? { latitude: validatedPropertyData.latitude, longitude: validatedPropertyData.longitude }
+            : locationChanged
+              ? { latitude: null, longitude: null }
+              : {}),
+          updated_at: new Date(),
+        },
       });
     }
 
@@ -441,7 +489,6 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
