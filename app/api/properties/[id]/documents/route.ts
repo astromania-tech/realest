@@ -1,6 +1,6 @@
 // realest/app/api/properties/[id]/documents/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { correctionReplacementAllowed } from "@/lib/trust/visit";
@@ -8,6 +8,7 @@ import { readStoredVisit, resumeAfterCorrection } from "@/lib/trust/visit-store"
 import { z } from "zod";
 import { propertyDocumentSchema } from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
+import { canUploadPropertyDocuments } from "@/lib/listings/property-documents";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -126,7 +127,6 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -177,7 +177,6 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -192,11 +191,31 @@ export async function POST(
 
     const property = await prisma.properties.findUnique({
       where: { id: propertyId },
-      select: { owner_id: true, status: true },
+      select: { owner_id: true, agent_id: true, status: true },
     });
 
-    const ownerRecordPost = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
-    if (!property || !ownerRecordPost || property.owner_id !== ownerRecordPost.id) {
+    if (!property) {
+      return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
+    }
+
+    const userRow = await prisma.users.findUnique({
+      where: { id: user.id },
+      select: { role: true },
+    });
+    const [ownerRecord, agentRecord] = await Promise.all([
+      userRow?.role === "owner"
+        ? prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } })
+        : Promise.resolve(null),
+      userRow?.role === "agent"
+        ? prisma.agents.findUnique({ where: { profile_id: user.id }, select: { id: true } })
+        : Promise.resolve(null),
+    ]);
+    const hasAccess = canUploadPropertyDocuments({
+      role: userRow?.role ?? "",
+      ownsListing: ownerRecord?.id === property.owner_id,
+      assignedToListing: agentRecord?.id === property.agent_id,
+    });
+    if (!hasAccess) {
       return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
     }
 
@@ -222,6 +241,7 @@ export async function POST(
         document_type: validatedData.document_type,
         document_url: validatedData.document_url,
         file_name: validatedData.file_name,
+        file_size: validatedData.file_size,
         verification_status: "pending",
       },
     });
@@ -230,14 +250,21 @@ export async function POST(
       await resumeAfterCorrection(propertyId);
     }
 
-    try {
-      await enqueueTrustRead(propertyId, user.id);
-    } catch (queueError) {
-      console.error("Trust read queue error:", queueError);
+    if (property.status !== "draft") {
+      try {
+        await enqueueTrustRead(propertyId, user.id);
+      } catch (queueError) {
+        console.error("Trust read queue error:", queueError);
+      }
     }
 
     return NextResponse.json(
-      { document, message: "Document uploaded successfully. Validation in progress." },
+      {
+        document,
+        message: property.status === "draft"
+          ? "Property paper attached to draft."
+          : "Document uploaded successfully. Validation in progress.",
+      },
       { status: 201 },
     );
   } catch (error) {

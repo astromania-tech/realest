@@ -1,0 +1,11 @@
+{
+  "threshold": 1,
+  "cases": [
+    { "id": "metadata_stays_with_saved_listing", "check": "listing_id_and_type_persisted" },
+    { "id": "only_listing_owner_assigned_agent_or_admin_can_attach", "check": "listing_access_is_role_scoped" },
+    { "id": "failed_metadata_is_not_success", "check": "api_error_surfaces" },
+    { "id": "failed_or_untyped_upload_is_blocked", "check": "upload_preflight_blocks" },
+    { "id": "property_papers_are_not_agent_licenses", "check": "license_is_separate" },
+    { "id": "papers_are_saved_before_listing_submission", "check": "form_saves_before_submit" }
+  ]
+}

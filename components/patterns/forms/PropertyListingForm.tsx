@@ -16,7 +16,6 @@ import {
 import { isListingIdentityBlock } from "@/lib/kyc/gate";
 import { propertyIdFromSaveResponse } from "@/lib/listings/form-error";
 import { findNipostPlace, nipostAreaLabel, nipostPlaceValue } from "@/lib/postcode/reference";
-import { StatusBadge } from "@/components/ui/status-badge";
 import {
   LoadingSpinner,
   ProgressRing,
@@ -24,6 +23,12 @@ import {
 import { usePropertyListingForm } from "@/lib/hooks/usePropertyListingForm";
 import { useFileUpload } from "@/lib/hooks/useFileUpload";
 import type { PropertyListingValues } from "@/lib/validations/property";
+import {
+  PROPERTY_DOCUMENT_TYPES,
+  persistPropertyDocument,
+  propertyDocumentUploadIssue,
+  type PropertyDocumentType,
+} from "@/lib/listings/property-documents";
 
 interface PropertyListingFormProps {
   onSubmit?: (data: PropertyListingValues) => Promise<void>;
@@ -43,6 +48,8 @@ export function PropertyListingForm({
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 6;
   const [draftPropertyId, setDraftPropertyId] = useState<string | undefined>(propertyId);
+  const [documentTypes, setDocumentTypes] = useState<Map<File, PropertyDocumentType | "">>(() => new Map());
+  const [persistedDocumentFiles, setPersistedDocumentFiles] = useState<Set<File>>(() => new Set());
   const [isDraftCreating, setIsDraftCreating] = useState(false);
   const [nipostLgas, setNipostLgas] = useState<Array<{ code: string; name: string | null }>>([]);
   const [nipostState, setNipostState] = useState<{ stateCode: string; stateName: string | null } | null>(null);
@@ -197,6 +204,7 @@ export function PropertyListingForm({
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           const message = typeof body.error === "string" ? body.error : "Failed to create draft property";
+          draftCreateStarted.current = false;
           showListingSaveFailure(response.status, message);
           return;
         }
@@ -209,6 +217,7 @@ export function PropertyListingForm({
         // Persist to localStorage for recovery
         localStorage.setItem('draftPropertyId', property.id);
       } catch (error) {
+        draftCreateStarted.current = false;
         console.error('Failed to create draft property:', error);
         alert(error instanceof Error ? error.message : "Unable to save property draft. Please check your internet connection and try again.");
       } finally {
@@ -370,7 +379,47 @@ export function PropertyListingForm({
   };
 
   const handleFormSubmit = async (isDraft = false) => {
+    if (!isDraft) {
+      const documentIssue = propertyDocumentUploadIssue({
+        uploads: documentUpload.files,
+        isUploading: documentUpload.isUploading,
+        errors: documentUpload.errors,
+        documentTypeFor: (file) => documentTypes.get(file) ?? "",
+      });
+      if (documentIssue) {
+        alert(documentIssue);
+        return;
+      }
+      if (documentUpload.files.length > 0 && !draftPropertyId) {
+        alert("Save this listing draft before uploading property papers.");
+        return;
+      }
+    }
+
     try {
+      // Save metadata against the already-created draft before changing it to
+      // pending review, so the validation worker sees the property papers.
+      const persistedThisAttempt = new Set(persistedDocumentFiles);
+      if (draftPropertyId) {
+        for (const uploadedDoc of documentUpload.files) {
+          if (persistedThisAttempt.has(uploadedDoc.file)) continue;
+          const documentType = documentTypes.get(uploadedDoc.file);
+          if (!uploadedDoc.publicUrl || uploadedDoc.error || !documentType) continue;
+
+          try {
+            await persistPropertyDocument(draftPropertyId, uploadedDoc, documentType);
+            persistedThisAttempt.add(uploadedDoc.file);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Failed to attach property paper";
+            alert(`${uploadedDoc.file.name}: ${message}`);
+            return;
+          }
+        }
+      }
+      if (persistedThisAttempt.size > persistedDocumentFiles.size) {
+        setPersistedDocumentFiles(persistedThisAttempt);
+      }
+
       // Step 1: Validate and prepare property data
       const validatedData = await submitForm(isDraft);
       if (!validatedData) return; // Validation failed
@@ -437,40 +486,7 @@ export function PropertyListingForm({
         console.warn('Some media metadata failed to record:', mediaInsertErrors);
       }
 
-      // Step 4: Record uploaded documents in property_documents table
-      const docInsertErrors: string[] = [];
-      for (const uploadedDoc of documentUpload.files) {
-        if (uploadedDoc.publicUrl && !uploadedDoc.error) {
-          try {
-            const docResponse = await fetch(`/api/properties/${newPropertyId}/documents`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                document_url: uploadedDoc.publicUrl,
-                file_name: uploadedDoc.file.name,
-                document_type: 'other', // You may want to add document type selection in the form
-              }),
-            });
-            
-            if (!docResponse.ok) {
-              const errorData = await docResponse.json();
-              console.error('Document metadata insertion failed:', errorData);
-              docInsertErrors.push(`${uploadedDoc.file.name}: ${errorData.error || 'Failed to record'}`);
-            } else {
-              console.log('Document metadata recorded:', uploadedDoc.file.name);
-            }
-          } catch (error) {
-            console.error('Document metadata insertion error:', error);
-            docInsertErrors.push(`${uploadedDoc.file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-          }
-        }
-      }
-      
-      if (docInsertErrors.length > 0) {
-        console.warn('Some document metadata failed to record:', docInsertErrors);
-      }
-
-      // Step 5: Call the onSubmit callback if provided (for parent component handling)
+      // Step 4: Call the onSubmit callback if provided (for parent component handling)
       if (onSubmit) {
         await onSubmit(validatedData);
       }
@@ -1481,15 +1497,15 @@ export function PropertyListingForm({
 
               <div>
                 <h4 className="text-lg font-heading font-medium mb-4">
-                  Documents (Optional)
+                  Property papers (Optional)
                 </h4>
                 <div className="border-2 border-dashed border-border rounded-lg p-8 text-center">
                   <div className="text-4xl mb-4">📄</div>
                   <p className="text-lg font-medium mb-2">
-                    Upload Property Documents
+                    Upload papers for this listing
                   </p>
                   <p className="text-sm text-muted-foreground mb-4">
-                    Certificate of Occupancy, Survey Plan, Building Plan, etc.
+                    Add title, ownership, survey, or payment records for this property.
                   </p>
                   <input
                     type="file"
@@ -1497,19 +1513,33 @@ export function PropertyListingForm({
                     multiple
                     accept=".pdf,.doc,.docx"
                     onChange={(e) => {
-                      if (e.target.files) {
-                        documentUpload.uploadFiles(e.target.files);
-                      }
+                      const files = Array.from(e.target.files ?? []);
+                      setDocumentTypes((current) => {
+                        const next = new Map(current);
+                        files.forEach((file) => next.set(file, ""));
+                        return next;
+                      });
+                      void documentUpload.uploadFiles(files);
+                      e.target.value = "";
                     }}
+                    disabled={!draftPropertyId || isDraftCreating}
                     className="hidden"
                   />
                   <RealEstButton
                     variant="tertiary"
                     onClick={() => document.getElementById('document-upload')?.click()}
-                    isLoading={documentUpload.isUploading}
+                    isLoading={documentUpload.isUploading || isDraftCreating}
+                    disabled={!draftPropertyId || isDraftCreating}
                   >
-                    {documentUpload.isUploading ? 'Uploading...' : 'Choose Documents'}
+                    {isDraftCreating ? 'Saving listing...' : documentUpload.isUploading ? 'Uploading...' : 'Choose papers'}
                   </RealEstButton>
+                  {!draftPropertyId && (
+                    <p className="mt-3 text-xs text-muted-foreground" role="status">
+                      {isDraftCreating
+                        ? 'Saving this listing so its papers can be attached...'
+                        : 'A saved listing draft is required before uploading property papers.'}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground mt-2">
                     Accepted formats: PDF, DOC, DOCX. Max 5MB per document.
                   </p>
@@ -1527,6 +1557,33 @@ export function PropertyListingForm({
                           <span className="text-2xl">📄</span>
                           <span className="text-sm font-medium">{file.file.name}</span>
                         </div>
+                        <div className="min-w-48">
+                          <label className="sr-only" htmlFor={`property-document-type-${index}`}>
+                            Document type for {file.file.name}
+                          </label>
+                          <select
+                            id={`property-document-type-${index}`}
+                            value={documentTypes.get(file.file) ?? ""}
+                            onChange={(event) => {
+                              const value = event.target.value as PropertyDocumentType | "";
+                              setDocumentTypes((current) => {
+                                const next = new Map(current);
+                                next.set(file.file, value);
+                                return next;
+                              });
+                            }}
+                            disabled={persistedDocumentFiles.has(file.file)}
+                            className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
+                            required
+                          >
+                            <option value="">Choose paper type</option>
+                            {PROPERTY_DOCUMENT_TYPES.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                         {file.isUploading && (
                           <div className="flex items-center gap-2">
                             <LoadingSpinner size="sm" />
@@ -1538,9 +1595,20 @@ export function PropertyListingForm({
                         {file.error && (
                           <span className="text-xs text-destructive">{file.error}</span>
                         )}
-                        {!file.isUploading && !file.error && (
+                        {persistedDocumentFiles.has(file.file) && (
+                          <span className="text-xs text-muted-foreground">Saved to listing</span>
+                        )}
+                        {!file.isUploading && !persistedDocumentFiles.has(file.file) && (
                           <button
-                            onClick={() => documentUpload.removeFile(index)}
+                            onClick={() => {
+                              documentUpload.removeFile(index);
+                              documentUpload.clearErrors();
+                              setDocumentTypes((current) => {
+                                const next = new Map(current);
+                                next.delete(file.file);
+                                return next;
+                              });
+                            }}
                             className="text-destructive hover:text-destructive/80"
                           >
                             ✕
