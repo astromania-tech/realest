@@ -1,12 +1,13 @@
 // realest/app/api/properties/[id]/documents/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { correctionReplacementAllowed } from "@/lib/trust/visit";
 import { readStoredVisit, resumeAfterCorrection } from "@/lib/trust/visit-store";
 import { z } from "zod";
 import { propertyDocumentSchema } from "@/lib/validations/property";
+import { canManageListing } from "@/lib/listings/property-access";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
@@ -18,7 +19,7 @@ const propertyIdSchema = z.string().uuid("Invalid property ID");
 export const openApiGET: OpenApiMetadata = {
   method: "get",
   summary: "Get property documents",
-  description: "Retrieve all property documents (title deeds, permits, etc). Only accessible to property owner or admin.",
+  description: "Retrieve all property documents (title deeds, permits, etc). Only accessible to the listing owner, assigned agent, or admin.",
   tags: ["Properties"],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -71,7 +72,7 @@ export const openApiGET: OpenApiMetadata = {
 export const openApiPOST: OpenApiMetadata = {
   method: "post",
   summary: "Upload property document",
-  description: "Upload property verification documents (title deeds, permits, etc). Only owner can upload. Triggers ML validation service.",
+  description: "Upload property verification documents (title deeds, permits, etc). The owner or assigned agent can upload. Triggers ML validation service.",
   tags: ["Properties"],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -126,7 +127,6 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -143,19 +143,25 @@ export async function GET(
     // Check property exists and access
     const property = await prisma.properties.findUnique({
       where: { id: propertyId },
-      select: { owner_id: true, status: true },
+      select: { owner_id: true, agent_id: true, status: true },
     });
 
     if (!property) {
       return NextResponse.json({ error: "Property not found" }, { status: 404 });
     }
 
-    const ownerRecord = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
-    const isOwner = ownerRecord !== null && property.owner_id === ownerRecord.id;
-    const userRow = await prisma.users.findUnique({ where: { id: user.id }, select: { role: true } });
+    const [ownerRecord, agentRecord, userRow] = await Promise.all([
+      prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } }),
+      prisma.agents.findFirst({ where: { profile_id: user.id }, select: { id: true } }),
+      prisma.users.findUnique({ where: { id: user.id }, select: { role: true } }),
+    ]);
+    const isManager = canManageListing(property, {
+      ownerId: ownerRecord?.id ?? null,
+      agentId: agentRecord?.id ?? null,
+    });
     const isAdmin = userRow?.role === "admin";
 
-    if (!isOwner && !isAdmin) {
+    if (!isManager && !isAdmin) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
@@ -177,7 +183,6 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -192,11 +197,17 @@ export async function POST(
 
     const property = await prisma.properties.findUnique({
       where: { id: propertyId },
-      select: { owner_id: true, status: true },
+      select: { owner_id: true, agent_id: true, status: true },
     });
 
-    const ownerRecordPost = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
-    if (!property || !ownerRecordPost || property.owner_id !== ownerRecordPost.id) {
+    const [ownerRecordPost, agentRecordPost] = await Promise.all([
+      prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } }),
+      prisma.agents.findFirst({ where: { profile_id: user.id }, select: { id: true } }),
+    ]);
+    if (!property || !canManageListing(property, {
+      ownerId: ownerRecordPost?.id ?? null,
+      agentId: agentRecordPost?.id ?? null,
+    })) {
       return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
     }
 
@@ -205,7 +216,7 @@ export async function POST(
     }
 
     const body = await request.json();
-    const validatedData = propertyDocumentSchema.parse(body);
+    const validatedData = propertyDocumentSchema.parse({ ...body, property_id: propertyId });
     const visit = property.status === "pending_correction" ? await readStoredVisit(propertyId) : null;
     const replacement = correctionReplacementAllowed({
       status: property.status ?? "",

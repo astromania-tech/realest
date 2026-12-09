@@ -73,7 +73,7 @@
       "name": "List Property",
       "short_name": "List",
       "description": "List your property for verification",
-      "url": "/dashboard/owner/listings/new",
+      "url": "/listings/new",
       "icons": [
         {
           "src": "/icon-add.png",

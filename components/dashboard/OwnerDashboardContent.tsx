@@ -58,7 +58,7 @@ export default function OwnerDashboardContent({
             Manage your properties and inquiries
           </p>
         </div>
-        <Link href="/owner/listings/new" className="shrink-0">
+        <Link href="/listings/new" className="shrink-0">
           <Button className="w-full gap-2 sm:w-auto">
             <Plus className="w-4 h-4" />
             List New Property

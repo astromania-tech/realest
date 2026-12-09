@@ -1,14 +1,18 @@
 // realest/app/api/properties/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma, Prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { assertListingKyc } from "@/lib/kyc/store";
 import { publicListingWhere } from "@/lib/listings/public-listing";
-import { propertyListingSchema, propertyDraftSchema, propertyDetailsSchema } from "@/lib/validations/property";
+import { hasValidListingPin, hasValidOptionalListingPin } from "@/lib/listings/location-pin";
+import {
+  propertyListingSchema,
+  propertyDraftSchema,
+  propertyDetailsSchema,
+} from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
-import { zodToSchema } from "@/lib/openapi/zod-to-schema";
 import { consumeRateLimit } from "@/lib/http/rate-limit";
 import { lookupNipostPostcode } from "@/lib/postcode/nipost";
 import {
@@ -19,6 +23,7 @@ import {
   listingSubmitRateMessage,
   rejectCooldownSince,
 } from "@/lib/trust/listing-resubmit-limit";
+import { parseClientListingWriteState, resolveListingCreateState } from "@/lib/listings/write-status";
 
 const searchQuerySchema = z.object({
   query: z.string().optional(),
@@ -297,12 +302,12 @@ export async function GET(request: NextRequest) {
 export const openApiPOST: OpenApiMetadata = {
   method: 'post',
   summary: 'Create new property listing',
-    description: 'Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Drafts stay editable; submitted listings are automatically queued for ML validation.',
+    description: 'Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. The server maps draft and submit intents to their permitted listing states and controls verification outcomes.',
   tags: ['Properties'],
   security: [{ bearerAuth: [] }],
   requestBody: {
     required: true,
-    description: 'Property details for creation',
+    description: 'Property details for creation. The optional status intent is draft or pending_ml_validation; verification_status is server-managed.',
     content: {
       'application/json': {
         schema: {
@@ -372,8 +377,6 @@ export const openApiPOST: OpenApiMetadata = {
 // POST /api/properties - Create new property
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient();
-
     const { data: { user }, error: authError } = await getAuthUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -394,9 +397,25 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const isDraft = body.status === "draft";
+    const writeState = parseClientListingWriteState(body);
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 });
+    }
+
+    const { isDraft, status: nextStatus } = resolveListingCreateState(writeState.status);
+    if (!hasValidOptionalListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
+        { status: 422 },
+      );
+    }
+    if (!isDraft && !hasValidListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: "Find and confirm a valid location pin before submitting this listing.", code: "listing_pin_required" },
+        { status: 422 },
+      );
+    }
     const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
-    const nextStatus = isDraft ? "draft" : "pending_ml_validation";
 
     let postalCode = validatedData.postal_code;
     if (postalCode) {

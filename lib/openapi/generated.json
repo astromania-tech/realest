@@ -508,7 +508,7 @@
       "post": {
         "method": "post",
         "summary": "Create new property listing",
-        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Drafts stay editable; submitted listings are automatically queued for ML validation.",
+        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. The server maps draft and submit intents to their permitted listing states and controls verification outcomes.",
         "tags": [
           "Properties"
         ],
@@ -519,7 +519,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "Property details for creation",
+          "description": "Property details for creation. The optional status intent is draft or pending_ml_validation; verification_status is server-managed.",
           "content": {
             "application/json": {
               "schema": {
@@ -941,7 +941,7 @@
       "get": {
         "method": "get",
         "summary": "Get property details",
-        "description": "Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record.",
+        "description": "Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record; an assigned agent may view their listing without owner contact details.",
         "tags": [
           "Properties"
         ],
@@ -998,7 +998,7 @@
       "put": {
         "method": "put",
         "summary": "Update property details",
-        "description": "Update property details before verification. Only available for draft or pending properties. Requires owner role.",
+        "description": "Update property details before verification. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.",
         "tags": [
           "Properties"
         ],
@@ -1042,7 +1042,7 @@
                     "type": "integer"
                   }
                 },
-                "x-source": "@/lib/validations/property.ts → propertyListingSchema (partial)"
+                "x-source": "@/lib/validations/property.ts → propertyListingUpdateSchema"
               }
             }
           }
@@ -1067,7 +1067,7 @@
             }
           },
           "400": {
-            "description": "Invalid data or property is already verified",
+            "description": "Invalid data, zero coordinate pair, or property is already verified",
             "content": {
               "application/json": {
                 "schema": {
@@ -1088,6 +1088,16 @@
           },
           "404": {
             "description": "Property not found or access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Property coordinates changed during the update; reload and retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -1176,7 +1186,7 @@
       "get": {
         "method": "get",
         "summary": "Get property media files",
-        "description": "Retrieve all media (images, videos) associated with a property. Published properties are visible to all users; draft properties only to the owner.",
+        "description": "Retrieve all media (images, videos) associated with a property. Published properties are public; draft properties are visible to the owner or assigned agent.",
         "tags": [
           "Properties - Media"
         ],
@@ -1253,7 +1263,7 @@
       "post": {
         "method": "post",
         "summary": "Upload media for property",
-        "description": "Upload a new media file (image or video) to a property. Only property owner can upload. Media can only be added to draft properties.",
+        "description": "Upload a new media file (image or video) to a property. The owner or assigned agent can upload while the listing is not live.",
         "tags": [
           "Properties - Media"
         ],
@@ -1343,7 +1353,7 @@
       "get": {
         "method": "get",
         "summary": "Get property documents",
-        "description": "Retrieve all property documents (title deeds, permits, etc). Only accessible to property owner or admin.",
+        "description": "Retrieve all property documents (title deeds, permits, etc). Only accessible to the listing owner, assigned agent, or admin.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1429,7 +1439,7 @@
       "post": {
         "method": "post",
         "summary": "Upload property document",
-        "description": "Upload property verification documents (title deeds, permits, etc). Only owner can upload. Triggers ML validation service.",
+        "description": "Upload property verification documents (title deeds, permits, etc). The owner or assigned agent can upload. Triggers ML validation service.",
         "tags": [
           "Properties - Documents"
         ],
@@ -3312,7 +3322,7 @@
       "post": {
         "method": "post",
         "summary": "Create dashboard property",
-        "description": "Create a new property listing from the owner dashboard. An owner or agent must already have Youverify identity approval.",
+        "description": "Create a draft property listing from the dashboard. An owner or agent must already have Youverify identity approval. Listing and verification outcomes are server-managed.",
         "tags": [
           "Dashboard - Listings"
         ],
@@ -3695,7 +3705,7 @@
       "put": {
         "method": "put",
         "summary": "Update dashboard property",
-        "description": "Update owner-managed property fields before verification.",
+        "description": "Update owner-managed property fields. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.",
         "tags": [
           "Dashboard - Listings"
         ],
@@ -3721,7 +3731,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "Partial property update payload"
+                "description": "Partial update for editable listing fields. Accepts draft or pending_ml_validation as a status intent; ownership, assignment, source, and verification fields are server-managed."
               }
             }
           }
@@ -3729,6 +3739,9 @@
         "responses": {
           "200": {
             "description": "Property updated successfully"
+          },
+          "400": {
+            "description": "Invalid data or unsupported listing state"
           },
           "401": {
             "description": "Unauthorized"
