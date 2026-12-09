@@ -1,0 +1,14 @@
+{
+  "threshold": 1,
+  "cases": [
+    { "id": "draft-and-pending-review-can-edit-media", "check": "editable_statuses" },
+    { "id": "live-and-other-statuses-cannot-edit-media", "check": "locked_statuses" },
+    { "id": "only-supported-image-and-video-mimes-upload", "check": "mime_allowlist" },
+    { "id": "upload-size-cap-is-ten-megabytes", "check": "size_limit" },
+    { "id": "storage-filename-cannot-add-path-segments", "check": "safe_storage_name" },
+    { "id": "owner-agent-admin-reads-are-scoped", "check": "ownership_scope" },
+    { "id": "cross-user-media-requests-return-forbidden", "check": "cross_user_forbidden" },
+    { "id": "feature-and-delete-mutations-scope-both-ids", "check": "mutation_scope" },
+    { "id": "owner-page-uses-persistent-api-and-surfaces-errors", "check": "real_ui_flow" }
+  ]
+}

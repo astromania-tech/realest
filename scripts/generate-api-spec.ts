@@ -335,7 +335,7 @@ function buildTagDefinitions(
 
 function extractExportBlocks(content: string): ExportBlock[] {
   const exports: ExportBlock[] = [];
-  const re = /export\s+const\s+(openApi(GET|POST|PUT|DELETE))\b/g;
+  const re = /export\s+const\s+(openApi(GET|POST|PUT|PATCH|DELETE))\b/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(content)) !== null) {
     const method = match[2].toLowerCase();
