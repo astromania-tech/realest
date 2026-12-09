@@ -36,7 +36,7 @@ test("create and update APIs reject omitted, partial, and sentinel submit pins",
   assert.match(dashboardCreate, /propertyDraftSchema\.safeParse\(body\)/);
   assert.match(dashboardCreate, /hasValidOptionalListingPin\(body\.latitude, body\.longitude\)/);
   assert.match(dashboardUpdate, /\["owner", "admin", "agent"\]/);
-  assert.match(dashboardUpdate, /updates\.status === "pending_ml_validation"/);
+  assert.match(dashboardUpdate, /writeState\.status === "pending_ml_validation"/);
   assert.match(dashboardUpdate, /hasValidPinAfterUpdate\(/);
   assert.match(dashboardUpdate, /hasRequestedPin,/);
   assert.match(dashboardUpdate, /where: \{[\s\S]*status: "draft"/);

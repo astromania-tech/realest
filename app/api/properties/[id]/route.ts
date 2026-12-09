@@ -18,6 +18,7 @@ import {
   listingLocationChanged,
 } from "@/lib/listings/location-pin";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
+import { parseClientListingWriteState } from "@/lib/listings/write-status";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -245,7 +246,7 @@ const updatePropertyDetailsSchema = propertyDetailsSchema.partial();
 export const openApiPUT: OpenApiMetadata = {
   method: 'put',
   summary: 'Update property details',
-  description: 'Update property details before verification. Only available for draft or pending properties. Requires owner role.',
+  description: 'Update property details before verification. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.',
   tags: ['Properties'],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -380,9 +381,11 @@ export async function PUT(
     }
 
     const body = await request.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return NextResponse.json({ error: "Invalid property update" }, { status: 400 });
+    const writeState = parseClientListingWriteState(body);
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 });
     }
+    const isDraft = writeState.status === "draft";
     const hasLatitudeField = Object.prototype.hasOwnProperty.call(body, "latitude");
     const hasLongitudeField = Object.prototype.hasOwnProperty.call(body, "longitude");
     const pinUpdate = listingPinUpdateKind(
@@ -399,7 +402,7 @@ export async function PUT(
       );
     }
     const locationChanged = listingLocationChanged(property, body);
-    const isSubmitting = body.status === "pending_ml_validation";
+    const isSubmitting = writeState.status === "pending_ml_validation";
     if (
       isSubmitting &&
       !hasValidPinAfterUpdate({
@@ -413,7 +416,6 @@ export async function PUT(
         { status: 422 },
       );
     }
-    const isDraft = body.status === "draft";
     const bodyForValidation = pinUpdate === "clear"
       ? { ...body, latitude: undefined, longitude: undefined }
       : body;
@@ -421,10 +423,12 @@ export async function PUT(
       ? propertyDraftUpdateSchema.parse(bodyForValidation)
       : updatePropertySchema.parse(bodyForValidation);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
-    const isSubmission =
-      validatedPropertyData.status !== undefined &&
-      validatedPropertyData.status !== "draft";
-    const coordinatesChanged = pinUpdate !== "omitted" || locationChanged;
+    const isSubmission = writeState.status === "pending_ml_validation";
+    const coordinatesChanged =
+      pinUpdate !== "omitted" ||
+      locationChanged ||
+      validatedPropertyData.latitude !== undefined ||
+      validatedPropertyData.longitude !== undefined;
 
     if (
       pinUpdate === "set" &&
@@ -460,16 +464,25 @@ export async function PUT(
     }
 
     // Update root property fields
-    const propertyFields = Object.keys(validatedPropertyData).filter(key => !["images", "documents"].includes(key));
+    const {
+      status: _clientStatus,
+      listing_source: _clientListingSource,
+      ...validatedListingFields
+    } = validatedPropertyData;
+    const propertyFields = Object.keys(validatedListingFields).filter(key => !["images", "documents"].includes(key));
     let updatedProperty: any = property;
-    if (propertyFields.length > 0) {
-      const { listing_source: _listingSource, ...fieldsToUpdate } = validatedPropertyData;
+    if (propertyFields.length > 0 || writeState.status !== undefined || pinUpdate !== "omitted" || locationChanged) {
       const pinFields = pinUpdate === "set"
         ? { latitude: validatedPropertyData.latitude, longitude: validatedPropertyData.longitude }
         : pinUpdate === "clear" || locationChanged
           ? { latitude: null, longitude: null }
           : {};
-      const data = { ...fieldsToUpdate as any, ...pinFields, updated_at: new Date() };
+      const data = {
+        ...validatedListingFields as any,
+        ...(writeState.status !== undefined ? { status: writeState.status } : {}),
+        ...pinFields,
+        updated_at: new Date(),
+      };
       if (coordinatesChanged || isSubmission) {
         const result = await prisma.properties.updateMany({
           where: {

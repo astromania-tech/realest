@@ -235,13 +235,11 @@ test("PUT route requires coordinates before submission and guards concurrent upd
   const submissionCheck = route.indexOf("isValidCoordinatePairAfterUpdate(", mergedPairCheck);
   const conditionalWrite = route.indexOf("prisma.properties.updateMany(");
 
-  const validatedStatus = route.search(
-    /const isSubmission =\s*validatedPropertyData\.status !== undefined\s*&&\s*validatedPropertyData\.status !== "draft"/,
-  );
-  const parsedData = route.indexOf("const validatedPropertyData =");
+  const parsedWriteState = route.indexOf("const writeState = parseClientListingWriteState(body)");
+  const validatedStatus = route.indexOf('const isSubmission = writeState.status === "pending_ml_validation"');
   assert.ok(
-    parsedData >= 0 && validatedStatus > parsedData,
-    "submission intent must come from validated status",
+    parsedWriteState >= 0 && validatedStatus > parsedWriteState,
+    "submission intent must come from the validated write-state parser",
   );
   assert.equal(route.includes("const isSubmission = body.status"), false);
   assert.match(route, /latitude:\s*true,\s*longitude:\s*true/);

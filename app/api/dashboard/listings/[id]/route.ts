@@ -9,6 +9,8 @@ import {
   listingLocationChanged,
 } from "@/lib/listings/location-pin";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
+import { parseClientListingWriteState } from "@/lib/listings/write-status";
+import { parseDashboardPropertyUpdate } from "@/lib/listings/dashboard-update";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -36,7 +38,7 @@ export const openApiGET: OpenApiMetadata = {
 export const openApiPUT: OpenApiMetadata = {
   method: 'put',
   summary: 'Update dashboard property',
-  description: 'Update owner-managed property fields before verification.',
+  description: 'Update owner-managed property fields. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.',
   tags: ['Dashboard'],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -46,12 +48,16 @@ export const openApiPUT: OpenApiMetadata = {
     required: true,
     content: {
       'application/json': {
-        schema: { type: 'object', description: 'Partial property update payload' },
+        schema: {
+          type: 'object',
+          description: 'Partial update for editable listing fields. Accepts draft or pending_ml_validation as a status intent; ownership, assignment, source, and verification fields are server-managed.',
+        },
       },
     },
   },
   responses: {
     '200': { description: 'Property updated successfully' },
+    '400': { description: 'Invalid data or unsupported listing state' },
     '401': { description: 'Unauthorized' },
     '403': { description: 'Forbidden - Property owners only' },
     '404': { description: 'Property not found or access denied' },
@@ -183,8 +189,12 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
     // Parse request body
     const updates = await request.json();
-    if (!updates || typeof updates !== "object" || Array.isArray(updates)) {
-      return NextResponse.json({ error: "Invalid property update" }, { status: 400 });
+    const writeState = parseClientListingWriteState(updates)
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 })
+    }
+    if (Object.prototype.hasOwnProperty.call(updates, "status") && writeState.status !== "pending_ml_validation") {
+      return NextResponse.json({ error: "Only draft submission is allowed through this endpoint." }, { status: 400 });
     }
     const hasLatitudeField = Object.prototype.hasOwnProperty.call(updates, "latitude");
     const hasLongitudeField = Object.prototype.hasOwnProperty.call(updates, "longitude");
@@ -200,6 +210,10 @@ export async function PUT(request: Request, { params }: RouteParams) {
         { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
         { status: 422 },
       );
+    }
+    const validatedUpdates = parseDashboardPropertyUpdate(updates);
+    if (!validatedUpdates.success) {
+      return NextResponse.json({ error: "Invalid property updates" }, { status: 400 });
     }
 
     let ownerIdFilterPut: string | undefined;
@@ -239,10 +253,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
     }
 
-    const isSubmitting = updates.status === "pending_ml_validation";
-    if (Object.prototype.hasOwnProperty.call(updates, "status") && !isSubmitting) {
-      return NextResponse.json({ error: "Only draft submission is allowed through this endpoint." }, { status: 400 });
-    }
+    const isSubmitting = writeState.status === "pending_ml_validation";
     if (isSubmitting && property.status !== "draft") {
       return NextResponse.json({ error: "Only drafts can be submitted from this endpoint." }, { status: 409 });
     }
@@ -268,20 +279,11 @@ export async function PUT(request: Request, { params }: RouteParams) {
       }
     }
 
-    // Prevent updating certain fields that should be managed by the system
-    const protectedFields = ["id", "owner_id", "agent_id", "status", "verified_at", "created_at"];
-    const filteredUpdates = Object.fromEntries(
-      Object.entries(updates).filter(([key]) => !protectedFields.includes(key)),
-    );
-
-    if (pinUpdate === "set") {
-      filteredUpdates.latitude = Number(updates.latitude);
-      filteredUpdates.longitude = Number(updates.longitude);
-    } else if (pinUpdate === "clear" || locationChanged) {
-      filteredUpdates.latitude = null;
-      filteredUpdates.longitude = null;
-    }
-    if (isSubmitting) filteredUpdates.status = "pending_ml_validation";
+    const pinFields = pinUpdate === "set"
+      ? { latitude: validatedUpdates.data.latitude, longitude: validatedUpdates.data.longitude }
+      : pinUpdate === "clear" || locationChanged
+        ? { latitude: null, longitude: null }
+        : {};
 
     // Update property via Prisma
     const updateResult = await prisma.properties.updateMany({
@@ -291,7 +293,12 @@ export async function PUT(request: Request, { params }: RouteParams) {
         ...(agentIdFilterPut ? { agent_id: agentIdFilterPut } : {}),
         ...(isSubmitting ? { status: "draft" } : {}),
       },
-      data: { ...filteredUpdates, updated_at: new Date() },
+      data: {
+        ...validatedUpdates.data,
+        ...(writeState.status !== undefined ? { status: writeState.status } : {}),
+        ...pinFields,
+        updated_at: new Date(),
+      },
     });
 
     if (updateResult.count === 0) {

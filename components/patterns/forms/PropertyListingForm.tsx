@@ -501,6 +501,7 @@ export function PropertyListingForm({
       // Step 1: Validate and prepare property data
       const validatedData = await submitForm(false);
       if (!validatedData) return; // Validation failed
+      const { verification_status: _verificationStatus, ...listingData } = validatedData;
 
       // Step 2: Update draft property or create new one
       const propertyResponse = await fetch(
@@ -509,7 +510,7 @@ export function PropertyListingForm({
           method: draftPropertyId ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            ...validatedData,
+            ...listingData,
             status: 'pending_ml_validation', // Update status from draft to pending
           }),
         }
