@@ -174,6 +174,7 @@ export default function ApiTestingPage() {
     const data = {
       title: propertyForm.title,
       description: propertyForm.description,
+      status: "draft",
       price: parseInt(propertyForm.price),
       address: propertyForm.address,
       city: propertyForm.city,

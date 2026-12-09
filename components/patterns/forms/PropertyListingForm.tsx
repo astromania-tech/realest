@@ -371,119 +371,151 @@ export function PropertyListingForm({
 
   const handleFormSubmit = async (isDraft = false) => {
     try {
-      // Step 1: Validate and prepare property data
       const validatedData = await submitForm(isDraft);
-      if (!validatedData) return; // Validation failed
+      if (!validatedData) return;
 
-      // Step 2: Update draft property or create new one
-      const propertyResponse = await fetch(
-        draftPropertyId ? `/api/properties/${draftPropertyId}` : '/api/properties',
-        {
-          method: draftPropertyId ? 'PUT' : 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...validatedData,
-            status: 'pending_ml_validation', // Update status from draft to pending
-          }),
-        }
-      );
-
-      if (!propertyResponse.ok) {
-        const errorData = await propertyResponse.json().catch(() => ({}));
-        const message = typeof errorData.error === "string" ? errorData.error : "Failed to publish property";
-        if (isListingIdentityBlock(propertyResponse.status, message)) {
-          setIdentityOpen(true);
-          return;
-        }
-        throw new Error(message);
-      }
-
-      const newPropertyId = propertyIdFromSaveResponse(await propertyResponse.json(), draftPropertyId);
-      if (!newPropertyId) {
-        throw new Error("Failed to publish property");
-      }
-
-      // Step 3: Record uploaded images in property_media table
-      const mediaInsertErrors: string[] = [];
-      for (const uploadedFile of imageUpload.files) {
-        if (uploadedFile.publicUrl && !uploadedFile.error) {
-          try {
-            const mediaResponse = await fetch(`/api/properties/${newPropertyId}/media`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                media_url: uploadedFile.publicUrl,
-                file_name: uploadedFile.file.name,
-                media_type: 'image',
-                is_featured: imageUpload.files.indexOf(uploadedFile) === 0, // First image is featured
-              }),
-            });
-            
-            if (!mediaResponse.ok) {
-              const errorData = await mediaResponse.json();
-              console.error('Media metadata insertion failed:', errorData);
-              mediaInsertErrors.push(`${uploadedFile.file.name}: ${errorData.error || 'Failed to record'}`);
-            } else {
-              console.log('Media metadata recorded:', uploadedFile.file.name);
-            }
-          } catch (error) {
-            console.error('Media metadata insertion error:', error);
-            mediaInsertErrors.push(`${uploadedFile.file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const { verification_status: _verificationStatus, ...listingData } = validatedData;
+      let newPropertyId = draftPropertyId;
+      if (isDraft) {
+        const propertyResponse = await fetch(
+          newPropertyId ? `/api/properties/${newPropertyId}` : '/api/properties',
+          {
+            method: newPropertyId ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...listingData,
+              status: 'draft',
+            }),
           }
+        );
+
+        if (!propertyResponse.ok) {
+          const errorData = await propertyResponse.json().catch(() => ({}));
+          const message = typeof errorData.error === "string" ? errorData.error : "Failed to save draft";
+          if (isListingIdentityBlock(propertyResponse.status, message)) {
+            setIdentityOpen(true);
+            return;
+          }
+          throw new Error(message);
         }
-      }
-      
-      if (mediaInsertErrors.length > 0) {
-        console.warn('Some media metadata failed to record:', mediaInsertErrors);
+        newPropertyId = propertyIdFromSaveResponse(await propertyResponse.json(), newPropertyId) ?? undefined;
+      } else if (!newPropertyId) {
+        const draftResponse = await fetch('/api/properties', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...listingData, status: 'draft' }),
+        });
+        if (!draftResponse.ok) {
+          const errorData = await draftResponse.json().catch(() => ({}));
+          const message = typeof errorData.error === "string" ? errorData.error : "Failed to prepare listing draft";
+          if (isListingIdentityBlock(draftResponse.status, message)) {
+            setIdentityOpen(true);
+            return;
+          }
+          throw new Error(message);
+        }
+        newPropertyId = propertyIdFromSaveResponse(await draftResponse.json(), undefined) ?? undefined;
       }
 
-      // Step 4: Record uploaded documents in property_documents table
+      if (!newPropertyId) throw new Error("Failed to save listing draft");
+      setDraftPropertyId(newPropertyId);
+      localStorage.setItem('draftPropertyId', newPropertyId);
+
+      // Persist attachment metadata while the listing is still a draft. The worker
+      // reads these rows when it starts, so the submit request follows all uploads.
+      const mediaInsertErrors: string[] = [];
+      for (let index = 0; index < imageUpload.files.length; index += 1) {
+        const uploadedFile = imageUpload.files[index];
+        if (!uploadedFile.publicUrl || uploadedFile.error) continue;
+        try {
+          const mediaResponse = await fetch(`/api/properties/${newPropertyId}/media`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              media_url: uploadedFile.publicUrl,
+              file_name: uploadedFile.file.name,
+              media_type: 'image',
+              is_featured: index === 0,
+            }),
+          });
+          if (!mediaResponse.ok) {
+            const errorData = await mediaResponse.json().catch(() => ({}));
+            mediaInsertErrors.push(`${uploadedFile.file.name}: ${errorData.error || 'Failed to record'}`);
+          }
+        } catch (error) {
+          mediaInsertErrors.push(`${uploadedFile.file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        }
+      }
+
       const docInsertErrors: string[] = [];
       for (const uploadedDoc of documentUpload.files) {
-        if (uploadedDoc.publicUrl && !uploadedDoc.error) {
-          try {
-            const docResponse = await fetch(`/api/properties/${newPropertyId}/documents`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                document_url: uploadedDoc.publicUrl,
-                file_name: uploadedDoc.file.name,
-                document_type: 'other', // You may want to add document type selection in the form
-              }),
-            });
-            
-            if (!docResponse.ok) {
-              const errorData = await docResponse.json();
-              console.error('Document metadata insertion failed:', errorData);
-              docInsertErrors.push(`${uploadedDoc.file.name}: ${errorData.error || 'Failed to record'}`);
-            } else {
-              console.log('Document metadata recorded:', uploadedDoc.file.name);
-            }
-          } catch (error) {
-            console.error('Document metadata insertion error:', error);
-            docInsertErrors.push(`${uploadedDoc.file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        if (!uploadedDoc.publicUrl || uploadedDoc.error) continue;
+        try {
+          const docResponse = await fetch(`/api/properties/${newPropertyId}/documents`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              document_url: uploadedDoc.publicUrl,
+              file_name: uploadedDoc.file.name,
+              document_type: 'other',
+            }),
+          });
+          if (!docResponse.ok) {
+            const errorData = await docResponse.json().catch(() => ({}));
+            docInsertErrors.push(`${uploadedDoc.file.name}: ${errorData.error || 'Failed to record'}`);
           }
+        } catch (error) {
+          docInsertErrors.push(`${uploadedDoc.file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
       }
-      
-      if (docInsertErrors.length > 0) {
-        console.warn('Some document metadata failed to record:', docInsertErrors);
+
+      if (mediaInsertErrors.length || docInsertErrors.length) {
+        throw new Error([...mediaInsertErrors, ...docInsertErrors].join('; '));
       }
 
-      // Step 5: Call the onSubmit callback if provided (for parent component handling)
-      if (onSubmit) {
-        await onSubmit(validatedData);
+      if (!isDraft) {
+        const idempotencyStorageKey = `listing-submit-idempotency:${newPropertyId}`;
+        const submitKey = localStorage.getItem(idempotencyStorageKey) || crypto.randomUUID();
+        localStorage.setItem(idempotencyStorageKey, submitKey);
+
+        // Keep the existing submit URL, method, and JSON payload. The key is a header
+        // so retries are stable without changing the listing request body.
+        const propertyResponse = await fetch(`/api/properties/${newPropertyId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': submitKey,
+          },
+          body: JSON.stringify({
+            ...listingData,
+            status: 'pending_ml_validation',
+          }),
+        });
+
+        if (!propertyResponse.ok) {
+          const errorData = await propertyResponse.json().catch(() => ({}));
+          const message = typeof errorData.error === "string" ? errorData.error : "Failed to publish property";
+          if (isListingIdentityBlock(propertyResponse.status, message)) {
+            setIdentityOpen(true);
+            return;
+          }
+          throw new Error(message);
+        }
       }
 
-      // Success - clear draft from localStorage
-      localStorage.removeItem('draftPropertyId');
-      console.log('Property published successfully:', newPropertyId);
+      if (onSubmit) await onSubmit(validatedData);
+
+      if (!isDraft) {
+        localStorage.removeItem('draftPropertyId');
+        localStorage.removeItem(`listing-submit-idempotency:${newPropertyId}`);
+        console.log('Property published successfully:', newPropertyId);
+      } else {
+        console.log('Draft saved successfully:', newPropertyId);
+      }
     } catch (error) {
       console.error('Property submission error:', error);
-      // Error is already handled by submitForm for validation errors
-      // This catches API errors
       if (error instanceof Error) {
-        alert(`Failed to publish property: ${error.message}`);
+        alert(`Failed to ${isDraft ? 'save draft' : 'publish property'}: ${error.message}`);
       }
     }
   };

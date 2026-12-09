@@ -224,38 +224,44 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const publicUrl = signedUrlResult.public_url;
 
-    // Get next display order via Prisma
-    const lastMedia = await prisma.property_media.findFirst({
-      where: { property_id: propertyId },
-      orderBy: { display_order: "desc" },
-      select: { display_order: true },
-    });
-    const nextOrder = (lastMedia?.display_order ?? 0) + 1;
-
-    // Unset other featured if this is featured
-    if (isFeatured) {
-      await prisma.property_media.updateMany({
-        where: { property_id: propertyId },
-        data: { is_featured: false },
+    const mediaRecord = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        select id from public.properties where id = ${propertyId}::uuid for update
+      `;
+      const existing = await tx.property_media.findFirst({
+        where: { property_id: propertyId, media_url: publicUrl },
       });
-    }
+      if (existing) {
+        await enqueueTrustRead(propertyId, user.id, tx);
+        return existing;
+      }
+      const lastMedia = await tx.property_media.findFirst({
+        where: { property_id: propertyId },
+        orderBy: { display_order: "desc" },
+        select: { display_order: true },
+      });
+      const nextOrder = (lastMedia?.display_order ?? 0) + 1;
 
-    const mediaRecord = await prisma.property_media.create({
-      data: {
-        property_id: propertyId,
-        media_type: mediaType,
-        media_url: publicUrl,
-        file_name: file.name,
-        display_order: nextOrder,
-        is_featured: isFeatured,
-      },
+      if (isFeatured) {
+        await tx.property_media.updateMany({
+          where: { property_id: propertyId },
+          data: { is_featured: false },
+        });
+      }
+
+      const record = await tx.property_media.create({
+        data: {
+          property_id: propertyId,
+          media_type: mediaType,
+          media_url: publicUrl,
+          file_name: file.name,
+          display_order: nextOrder,
+          is_featured: isFeatured,
+        },
+      });
+      await enqueueTrustRead(propertyId, user.id, tx);
+      return record;
     });
-
-    try {
-      await enqueueTrustRead(propertyId, user.id);
-    } catch (queueError) {
-      console.error("Trust read queue error:", queueError);
-    }
 
     return NextResponse.json(
       { data: mediaRecord, message: "Media uploaded successfully" },

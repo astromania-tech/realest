@@ -5,7 +5,10 @@ import { isRouteAccessible } from "@/lib/appMode";
 
 function createCallIsAfterKyc(source: string) {
   const kycAt = source.indexOf("assertListingKyc");
-  const createAt = source.indexOf("prisma.properties.create");
+  const createAt = Math.max(
+    source.indexOf("prisma.properties.create"),
+    source.indexOf("tx.properties.create"),
+  );
   return kycAt >= 0 && createAt > kycAt;
 }
 

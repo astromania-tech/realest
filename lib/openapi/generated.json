@@ -508,7 +508,7 @@
       "post": {
         "method": "post",
         "summary": "Create new property listing",
-        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Drafts stay editable; submitted listings are automatically queued for ML validation.",
+        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Omitted status means draft; only draft and pending_ml_validation client intents are accepted. Submitted listings are queued once for ML validation.",
         "tags": [
           "Properties"
         ],
@@ -517,9 +517,22 @@
             "bearerAuth": []
           }
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Optional retry key for accepted submits. Without it, identical normalized request bodies from the same user deduplicate. Supply a distinct key for a deliberate new submit."
+          }
+        ],
         "requestBody": {
           "required": true,
-          "description": "Property details for creation",
+          "description": "Property details. Omitted status defaults to draft; accepted client intents are draft and pending_ml_validation.",
           "content": {
             "application/json": {
               "schema": {
@@ -579,7 +592,7 @@
             }
           },
           "409": {
-            "description": "Conflict - duplicate property detected",
+            "description": "Conflict - duplicate property detected or Idempotency-Key was already used",
             "content": {
               "application/json": {
                 "schema": {
@@ -998,7 +1011,7 @@
       "put": {
         "method": "put",
         "summary": "Update property details",
-        "description": "Update property details before verification. Only available for draft or pending properties. Requires owner role.",
+        "description": "Update listing fields or submit by transitioning draft to pending_ml_validation. Other client status changes are rejected. Requires the listing owner.",
         "tags": [
           "Properties"
         ],
@@ -1016,11 +1029,22 @@
               "type": "string"
             },
             "description": "Property ID"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Optional retry key for draft submission. Without it, identical normalized bodies for this listing deduplicate with a stable per-user fingerprint."
           }
         ],
         "requestBody": {
           "required": true,
-          "description": "Updated property fields (all optional)",
+          "description": "Updated listing fields. status may be omitted or set to draft/pending_ml_validation; only draft-to-pending submission is allowed.",
           "content": {
             "application/json": {
               "schema": {
@@ -1343,7 +1367,7 @@
       "get": {
         "method": "get",
         "summary": "Get property documents",
-        "description": "Retrieve all property documents (title deeds, permits, etc). Only accessible to property owner or admin.",
+        "description": "Retrieve property documents. Accessible to the listing owner, assigned agent, or admin.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1429,7 +1453,7 @@
       "post": {
         "method": "post",
         "summary": "Upload property document",
-        "description": "Upload property verification documents (title deeds, permits, etc). Only owner can upload. Triggers ML validation service.",
+        "description": "Upload property papers with document type and file size metadata. Accessible to the listing owner, assigned agent, or admin. Draft uploads wait for listing submission before validation.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1474,6 +1498,11 @@
                   "file_name": {
                     "type": "string",
                     "description": "Original file name"
+                  },
+                  "file_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Uploaded file size in bytes"
                   }
                 }
               }

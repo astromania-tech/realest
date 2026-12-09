@@ -53,6 +53,7 @@ export type Property_validation_jobsMinAggregateOutputType = {
   updated_at: Date | null
   next_retry_at: Date | null
   requested_by: string | null
+  idempotency_key: string | null
 }
 
 export type Property_validation_jobsMaxAggregateOutputType = {
@@ -72,6 +73,7 @@ export type Property_validation_jobsMaxAggregateOutputType = {
   updated_at: Date | null
   next_retry_at: Date | null
   requested_by: string | null
+  idempotency_key: string | null
 }
 
 export type Property_validation_jobsCountAggregateOutputType = {
@@ -93,6 +95,7 @@ export type Property_validation_jobsCountAggregateOutputType = {
   request_payload: number
   result: number
   requested_by: number
+  idempotency_key: number
   _all: number
 }
 
@@ -124,6 +127,7 @@ export type Property_validation_jobsMinAggregateInputType = {
   updated_at?: true
   next_retry_at?: true
   requested_by?: true
+  idempotency_key?: true
 }
 
 export type Property_validation_jobsMaxAggregateInputType = {
@@ -143,6 +147,7 @@ export type Property_validation_jobsMaxAggregateInputType = {
   updated_at?: true
   next_retry_at?: true
   requested_by?: true
+  idempotency_key?: true
 }
 
 export type Property_validation_jobsCountAggregateInputType = {
@@ -164,6 +169,7 @@ export type Property_validation_jobsCountAggregateInputType = {
   request_payload?: true
   result?: true
   requested_by?: true
+  idempotency_key?: true
   _all?: true
 }
 
@@ -272,6 +278,7 @@ export type Property_validation_jobsGroupByOutputType = {
   request_payload: runtime.JsonValue | null
   result: runtime.JsonValue | null
   requested_by: string | null
+  idempotency_key: string | null
   _count: Property_validation_jobsCountAggregateOutputType | null
   _avg: Property_validation_jobsAvgAggregateOutputType | null
   _sum: Property_validation_jobsSumAggregateOutputType | null
@@ -316,6 +323,7 @@ export type property_validation_jobsWhereInput = {
   request_payload?: Prisma.JsonNullableFilter<"property_validation_jobs">
   result?: Prisma.JsonNullableFilter<"property_validation_jobs">
   requested_by?: Prisma.UuidNullableFilter<"property_validation_jobs"> | string | null
+  idempotency_key?: Prisma.StringNullableFilter<"property_validation_jobs"> | string | null
   properties?: Prisma.XOR<Prisma.PropertiesScalarRelationFilter, Prisma.propertiesWhereInput>
   users?: Prisma.XOR<Prisma.UsersNullableScalarRelationFilter, Prisma.usersWhereInput> | null
 }
@@ -339,12 +347,14 @@ export type property_validation_jobsOrderByWithRelationInput = {
   request_payload?: Prisma.SortOrderInput | Prisma.SortOrder
   result?: Prisma.SortOrderInput | Prisma.SortOrder
   requested_by?: Prisma.SortOrderInput | Prisma.SortOrder
+  idempotency_key?: Prisma.SortOrderInput | Prisma.SortOrder
   properties?: Prisma.propertiesOrderByWithRelationInput
   users?: Prisma.usersOrderByWithRelationInput
 }
 
 export type property_validation_jobsWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  idempotency_key?: string
   AND?: Prisma.property_validation_jobsWhereInput | Prisma.property_validation_jobsWhereInput[]
   OR?: Prisma.property_validation_jobsWhereInput[]
   NOT?: Prisma.property_validation_jobsWhereInput | Prisma.property_validation_jobsWhereInput[]
@@ -367,7 +377,7 @@ export type property_validation_jobsWhereUniqueInput = Prisma.AtLeast<{
   requested_by?: Prisma.UuidNullableFilter<"property_validation_jobs"> | string | null
   properties?: Prisma.XOR<Prisma.PropertiesScalarRelationFilter, Prisma.propertiesWhereInput>
   users?: Prisma.XOR<Prisma.UsersNullableScalarRelationFilter, Prisma.usersWhereInput> | null
-}, "id">
+}, "id" | "idempotency_key">
 
 export type property_validation_jobsOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
@@ -388,6 +398,7 @@ export type property_validation_jobsOrderByWithAggregationInput = {
   request_payload?: Prisma.SortOrderInput | Prisma.SortOrder
   result?: Prisma.SortOrderInput | Prisma.SortOrder
   requested_by?: Prisma.SortOrderInput | Prisma.SortOrder
+  idempotency_key?: Prisma.SortOrderInput | Prisma.SortOrder
   _count?: Prisma.property_validation_jobsCountOrderByAggregateInput
   _avg?: Prisma.property_validation_jobsAvgOrderByAggregateInput
   _max?: Prisma.property_validation_jobsMaxOrderByAggregateInput
@@ -417,6 +428,7 @@ export type property_validation_jobsScalarWhereWithAggregatesInput = {
   request_payload?: Prisma.JsonNullableWithAggregatesFilter<"property_validation_jobs">
   result?: Prisma.JsonNullableWithAggregatesFilter<"property_validation_jobs">
   requested_by?: Prisma.UuidNullableWithAggregatesFilter<"property_validation_jobs"> | string | null
+  idempotency_key?: Prisma.StringNullableWithAggregatesFilter<"property_validation_jobs"> | string | null
 }
 
 export type property_validation_jobsCreateInput = {
@@ -436,6 +448,7 @@ export type property_validation_jobsCreateInput = {
   next_retry_at?: Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: string | null
   properties: Prisma.propertiesCreateNestedOneWithoutProperty_validation_jobsInput
   users?: Prisma.usersCreateNestedOneWithoutProperty_validation_jobsInput
 }
@@ -459,6 +472,7 @@ export type property_validation_jobsUncheckedCreateInput = {
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: string | null
+  idempotency_key?: string | null
 }
 
 export type property_validation_jobsUpdateInput = {
@@ -478,6 +492,7 @@ export type property_validation_jobsUpdateInput = {
   next_retry_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   properties?: Prisma.propertiesUpdateOneRequiredWithoutProperty_validation_jobsNestedInput
   users?: Prisma.usersUpdateOneWithoutProperty_validation_jobsNestedInput
 }
@@ -501,6 +516,7 @@ export type property_validation_jobsUncheckedUpdateInput = {
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type property_validation_jobsCreateManyInput = {
@@ -522,6 +538,7 @@ export type property_validation_jobsCreateManyInput = {
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: string | null
+  idempotency_key?: string | null
 }
 
 export type property_validation_jobsUpdateManyMutationInput = {
@@ -541,6 +558,7 @@ export type property_validation_jobsUpdateManyMutationInput = {
   next_retry_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type property_validation_jobsUncheckedUpdateManyInput = {
@@ -562,6 +580,7 @@ export type property_validation_jobsUncheckedUpdateManyInput = {
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type Property_validation_jobsListRelationFilter = {
@@ -593,6 +612,7 @@ export type property_validation_jobsCountOrderByAggregateInput = {
   request_payload?: Prisma.SortOrder
   result?: Prisma.SortOrder
   requested_by?: Prisma.SortOrder
+  idempotency_key?: Prisma.SortOrder
 }
 
 export type property_validation_jobsAvgOrderByAggregateInput = {
@@ -617,6 +637,7 @@ export type property_validation_jobsMaxOrderByAggregateInput = {
   updated_at?: Prisma.SortOrder
   next_retry_at?: Prisma.SortOrder
   requested_by?: Prisma.SortOrder
+  idempotency_key?: Prisma.SortOrder
 }
 
 export type property_validation_jobsMinOrderByAggregateInput = {
@@ -636,6 +657,7 @@ export type property_validation_jobsMinOrderByAggregateInput = {
   updated_at?: Prisma.SortOrder
   next_retry_at?: Prisma.SortOrder
   requested_by?: Prisma.SortOrder
+  idempotency_key?: Prisma.SortOrder
 }
 
 export type property_validation_jobsSumOrderByAggregateInput = {
@@ -744,6 +766,7 @@ export type property_validation_jobsCreateWithoutPropertiesInput = {
   next_retry_at?: Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: string | null
   users?: Prisma.usersCreateNestedOneWithoutProperty_validation_jobsInput
 }
 
@@ -765,6 +788,7 @@ export type property_validation_jobsUncheckedCreateWithoutPropertiesInput = {
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: string | null
+  idempotency_key?: string | null
 }
 
 export type property_validation_jobsCreateOrConnectWithoutPropertiesInput = {
@@ -815,6 +839,7 @@ export type property_validation_jobsScalarWhereInput = {
   request_payload?: Prisma.JsonNullableFilter<"property_validation_jobs">
   result?: Prisma.JsonNullableFilter<"property_validation_jobs">
   requested_by?: Prisma.UuidNullableFilter<"property_validation_jobs"> | string | null
+  idempotency_key?: Prisma.StringNullableFilter<"property_validation_jobs"> | string | null
 }
 
 export type property_validation_jobsCreateWithoutUsersInput = {
@@ -834,6 +859,7 @@ export type property_validation_jobsCreateWithoutUsersInput = {
   next_retry_at?: Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: string | null
   properties: Prisma.propertiesCreateNestedOneWithoutProperty_validation_jobsInput
 }
 
@@ -855,6 +881,7 @@ export type property_validation_jobsUncheckedCreateWithoutUsersInput = {
   next_retry_at?: Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: string | null
 }
 
 export type property_validation_jobsCreateOrConnectWithoutUsersInput = {
@@ -901,6 +928,7 @@ export type property_validation_jobsCreateManyPropertiesInput = {
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: string | null
+  idempotency_key?: string | null
 }
 
 export type property_validation_jobsUpdateWithoutPropertiesInput = {
@@ -920,6 +948,7 @@ export type property_validation_jobsUpdateWithoutPropertiesInput = {
   next_retry_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   users?: Prisma.usersUpdateOneWithoutProperty_validation_jobsNestedInput
 }
 
@@ -941,6 +970,7 @@ export type property_validation_jobsUncheckedUpdateWithoutPropertiesInput = {
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type property_validation_jobsUncheckedUpdateManyWithoutPropertiesInput = {
@@ -961,6 +991,7 @@ export type property_validation_jobsUncheckedUpdateManyWithoutPropertiesInput = 
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   requested_by?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type property_validation_jobsCreateManyUsersInput = {
@@ -981,6 +1012,7 @@ export type property_validation_jobsCreateManyUsersInput = {
   next_retry_at?: Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: string | null
 }
 
 export type property_validation_jobsUpdateWithoutUsersInput = {
@@ -1000,6 +1032,7 @@ export type property_validation_jobsUpdateWithoutUsersInput = {
   next_retry_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   properties?: Prisma.propertiesUpdateOneRequiredWithoutProperty_validation_jobsNestedInput
 }
 
@@ -1021,6 +1054,7 @@ export type property_validation_jobsUncheckedUpdateWithoutUsersInput = {
   next_retry_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 export type property_validation_jobsUncheckedUpdateManyWithoutUsersInput = {
@@ -1041,6 +1075,7 @@ export type property_validation_jobsUncheckedUpdateManyWithoutUsersInput = {
   next_retry_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   request_payload?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   result?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
+  idempotency_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
 }
 
 
@@ -1064,6 +1099,7 @@ export type property_validation_jobsSelect<ExtArgs extends runtime.Types.Extensi
   request_payload?: boolean
   result?: boolean
   requested_by?: boolean
+  idempotency_key?: boolean
   properties?: boolean | Prisma.propertiesDefaultArgs<ExtArgs>
   users?: boolean | Prisma.property_validation_jobs$usersArgs<ExtArgs>
 }, ExtArgs["result"]["property_validation_jobs"]>
@@ -1087,6 +1123,7 @@ export type property_validation_jobsSelectCreateManyAndReturn<ExtArgs extends ru
   request_payload?: boolean
   result?: boolean
   requested_by?: boolean
+  idempotency_key?: boolean
   properties?: boolean | Prisma.propertiesDefaultArgs<ExtArgs>
   users?: boolean | Prisma.property_validation_jobs$usersArgs<ExtArgs>
 }, ExtArgs["result"]["property_validation_jobs"]>
@@ -1110,6 +1147,7 @@ export type property_validation_jobsSelectUpdateManyAndReturn<ExtArgs extends ru
   request_payload?: boolean
   result?: boolean
   requested_by?: boolean
+  idempotency_key?: boolean
   properties?: boolean | Prisma.propertiesDefaultArgs<ExtArgs>
   users?: boolean | Prisma.property_validation_jobs$usersArgs<ExtArgs>
 }, ExtArgs["result"]["property_validation_jobs"]>
@@ -1133,9 +1171,10 @@ export type property_validation_jobsSelectScalar = {
   request_payload?: boolean
   result?: boolean
   requested_by?: boolean
+  idempotency_key?: boolean
 }
 
-export type property_validation_jobsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "property_id" | "job_kind" | "source" | "status" | "attempts" | "retry_count" | "last_error" | "failure_reason" | "final_property_status" | "queued_at" | "started_at" | "finished_at" | "updated_at" | "next_retry_at" | "request_payload" | "result" | "requested_by", ExtArgs["result"]["property_validation_jobs"]>
+export type property_validation_jobsOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "property_id" | "job_kind" | "source" | "status" | "attempts" | "retry_count" | "last_error" | "failure_reason" | "final_property_status" | "queued_at" | "started_at" | "finished_at" | "updated_at" | "next_retry_at" | "request_payload" | "result" | "requested_by" | "idempotency_key", ExtArgs["result"]["property_validation_jobs"]>
 export type property_validation_jobsInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   properties?: boolean | Prisma.propertiesDefaultArgs<ExtArgs>
   users?: boolean | Prisma.property_validation_jobs$usersArgs<ExtArgs>
@@ -1174,6 +1213,7 @@ export type $property_validation_jobsPayload<ExtArgs extends runtime.Types.Exten
     request_payload: runtime.JsonValue | null
     result: runtime.JsonValue | null
     requested_by: string | null
+    idempotency_key: string | null
   }, ExtArgs["result"]["property_validation_jobs"]>
   composites: {}
 }
@@ -1617,6 +1657,7 @@ export interface property_validation_jobsFieldRefs {
   readonly request_payload: Prisma.FieldRef<"property_validation_jobs", 'Json'>
   readonly result: Prisma.FieldRef<"property_validation_jobs", 'Json'>
   readonly requested_by: Prisma.FieldRef<"property_validation_jobs", 'String'>
+  readonly idempotency_key: Prisma.FieldRef<"property_validation_jobs", 'String'>
 }
     
 

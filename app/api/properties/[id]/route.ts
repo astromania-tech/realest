@@ -8,7 +8,10 @@ import {
   propertyListingSchema, 
   propertyDetailsSchema 
 } from "@/lib/validations/property";
+import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
+import { fallbackValidationSubmissionKey, sameValidationSubmissionPayload, scopeValidationSubmissionKey, ValidationSubmissionConflictError, VALIDATION_SUBMIT_IDEMPOTENCY_HEADER } from "@/lib/validation/submit-idempotency";
+import { canClientUpdateListingStatus, ListingWriteStateError, parseClientListingWriteState } from "@/lib/listings/write-status";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -228,7 +231,7 @@ const updatePropertyDetailsSchema = propertyDetailsSchema.partial();
 export const openApiPUT: OpenApiMetadata = {
   method: 'put',
   summary: 'Update property details',
-  description: 'Update property details before verification. Only available for draft or pending properties. Requires owner role.',
+  description: 'Update listing fields or submit by transitioning draft to pending_ml_validation. Other client status changes are rejected. Requires the listing owner.',
   tags: ['Properties'],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -239,10 +242,17 @@ export const openApiPUT: OpenApiMetadata = {
       schema: { type: 'string' },
       description: 'Property ID',
     },
+    {
+      name: "Idempotency-Key",
+      in: 'header',
+      required: false,
+      schema: { type: 'string', minLength: 1, maxLength: 200 },
+      description: 'Optional retry key for draft submission. Without it, identical normalized bodies for this listing deduplicate with a stable per-user fingerprint.',
+    },
   ],
   requestBody: {
     required: true,
-    description: 'Updated property fields (all optional)',
+    description: 'Updated listing fields. status may be omitted or set to draft/pending_ml_validation; only draft-to-pending submission is allowed.',
     content: {
       'application/json': {
         schema: {
@@ -339,37 +349,154 @@ export async function PUT(
     }
 
     const body = await request.json();
+    const writeState = parseClientListingWriteState(body);
+    if (!writeState.ok) {
+      return NextResponse.json({ error: writeState.error }, { status: 400 });
+    }
+    const requestedStatus = writeState.status;
     const validatedPropertyData = updatePropertySchema.parse(body);
     const validatedDetailsData = updatePropertyDetailsSchema.parse(body);
-
-    // Update root property fields
-    const propertyFields = Object.keys(validatedPropertyData).filter(key => !["images", "documents"].includes(key));
-    let updatedProperty: any = property;
-    if (propertyFields.length > 0) {
-      updatedProperty = await prisma.properties.update({
-        where: { id },
-        data: { ...validatedPropertyData as any, updated_at: new Date() },
-      });
+    let requestedSubmissionKey: string | null;
+    try {
+      requestedSubmissionKey = scopeValidationSubmissionKey(user.id, request.headers.get(VALIDATION_SUBMIT_IDEMPOTENCY_HEADER));
+    } catch (keyError) {
+      return NextResponse.json({ error: keyError instanceof Error ? keyError.message : "Invalid idempotency key" }, { status: 400 });
     }
 
-    // Update property details
+    const { status: _validatedStatus, verification_status: _clientVerificationStatus, ...validatedListingFields } = validatedPropertyData;
+    const propertyFields = Object.keys(validatedListingFields).filter(key => !["images", "documents"].includes(key));
     const detailsFields = Object.keys(validatedDetailsData);
-    if (detailsFields.length > 0) {
-      try {
-        await prisma.property_details.updateMany({
+
+    const result = await prisma.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<Array<{ status: string | null; verification_status: string | null; validation_submission_key: string | null }>>`
+        select status, verification_status, validation_submission_key
+        from public.properties
+        where id = ${propertyId}::uuid
+        for update
+      `;
+      const lockedProperty = lockedRows[0];
+      if (!lockedProperty) throw new Error("Property no longer exists");
+      if (lockedProperty.status === "live" || lockedProperty.verification_status === "verified") {
+        throw new ListingWriteStateError("Cannot update verified properties. Contact support.");
+      }
+      if (!canClientUpdateListingStatus(lockedProperty.status, requestedStatus)) {
+        throw new ListingWriteStateError("Only draft listings can be submitted, and submitted listings cannot return to draft");
+      }
+
+      const isSubmit = requestedStatus === "pending_ml_validation";
+      let priorPropertyJob: { id: string; idempotency_key: string | null } | null = null;
+      if (isSubmit && lockedProperty.status === "pending_ml_validation") {
+        const priorJobs = await tx.$queryRaw<Array<{ id: string; idempotency_key: string | null }>>`
+          select id::text, idempotency_key
+          from public.property_validation_jobs
+          where property_id = ${propertyId}::uuid
+            and job_kind = 'property'
+            and source = 'trust-reader'
+            and requested_by = ${user.id}::uuid
+          order by queued_at asc
+          limit 1
+        `;
+        priorPropertyJob = priorJobs[0] ?? null;
+      }
+
+      const storedSubmissionKey = lockedProperty.validation_submission_key ?? priorPropertyJob?.idempotency_key ?? null;
+      const fallbackKey = fallbackValidationSubmissionKey(user.id, {
+        propertyId,
+        listing: validatedListingFields,
+        details: validatedDetailsData,
+      });
+      // A new key starts an explicit submit version. A retry keeps its key, and headerless
+      // retries derive the same key from the normalized request body.
+      const submissionKey = isSubmit ? requestedSubmissionKey ?? fallbackKey : null;
+
+      if (isSubmit) {
+        const priorJobs = await tx.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>`
+          select property_id::text, job_kind, source, requested_by::text
+          from public.property_validation_jobs
+          where idempotency_key = ${submissionKey}
+          limit 1
+        `;
+        if (priorJobs[0]) {
+          const prior = priorJobs[0];
+          if (prior.property_id !== propertyId || prior.job_kind !== "property" || prior.source !== "trust-reader" || prior.requested_by !== user.id) {
+            throw new ValidationSubmissionConflictError();
+          }
+          const replayedProperty = await tx.properties.findUnique({ where: { id: propertyId } });
+          return { property: replayedProperty ?? property, replayed: true };
+        }
+      }
+
+      if (
+        isSubmit
+        && priorPropertyJob
+        && !priorPropertyJob.idempotency_key
+        && (!storedSubmissionKey || storedSubmissionKey === submissionKey)
+        && submissionKey
+      ) {
+        // Adopt an older unkeyed job only when this request still matches the stored
+        // listing. Changed payloads are a new explicit submit version and get a new job.
+        const currentProperty = await tx.properties.findUnique({ where: { id: propertyId } });
+        const currentDetails = await tx.property_details.findFirst({ where: { property_id: propertyId } });
+        const currentPayload = {
+          listing: Object.fromEntries(Object.keys(validatedListingFields).map((key) => [key, (currentProperty as unknown as Record<string, unknown> | null)?.[key]])),
+          details: Object.fromEntries(Object.keys(validatedDetailsData).map((key) => [key, (currentDetails as unknown as Record<string, unknown> | null)?.[key]])),
+        };
+        const requestedPayload = { listing: validatedListingFields, details: validatedDetailsData };
+        if (sameValidationSubmissionPayload(requestedPayload, currentPayload)) {
+          await tx.property_validation_jobs.update({
+            where: { id: priorPropertyJob.id },
+            data: { idempotency_key: submissionKey },
+          });
+          const replayedProperty = lockedProperty.validation_submission_key
+            ? await tx.properties.findUnique({ where: { id: propertyId } })
+            : await tx.properties.update({
+                where: { id: propertyId },
+                data: { validation_submission_key: submissionKey },
+              });
+          return { property: replayedProperty ?? property, replayed: true };
+        }
+      }
+
+      let updatedProperty: any = property;
+      if (propertyFields.length > 0 || requestedStatus !== undefined || isSubmit) {
+        updatedProperty = await tx.properties.update({
+          where: { id: propertyId },
+          data: {
+            ...validatedListingFields as any,
+            ...(requestedStatus !== undefined ? { status: requestedStatus } : {}),
+            ...(submissionKey ? { validation_submission_key: submissionKey } : {}),
+            updated_at: new Date(),
+          },
+        });
+      }
+
+      if (detailsFields.length > 0) {
+        await tx.property_details.updateMany({
           where: { property_id: propertyId },
           data: { ...validatedDetailsData as any, updated_at: new Date() },
         });
-      } catch (detailsError) {
-        console.error("Property details update error:", detailsError);
       }
-    }
 
-    return NextResponse.json({ property: updatedProperty, message: "Property updated successfully" });
+      if (isSubmit) await enqueueTrustRead(propertyId, user.id, tx);
+      return { property: updatedProperty, replayed: false };
+    });
+
+    return NextResponse.json({
+      property: result.property,
+      message: result.replayed
+        ? "Property submit was already accepted."
+        : "Property updated successfully",
+    });
   } catch (error) {
     console.error("Property update API error:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Invalid property data", details: error.errors }, { status: 400 });
+    }
+    if (error instanceof ValidationSubmissionConflictError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
+    if (error instanceof ListingWriteStateError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

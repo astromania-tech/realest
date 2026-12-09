@@ -199,38 +199,44 @@ export async function POST(
     const body = await request.json();
     const validatedData = propertyMediaSchema.parse(body);
 
-    // Get next display order
-    const lastMedia = await prisma.property_media.findFirst({
-      where: { property_id: propertyId },
-      orderBy: { display_order: "desc" },
-      select: { display_order: true },
-    });
-    const nextDisplayOrder = (lastMedia?.display_order ?? 0) + 1;
-
-    // Unset other featured images if this is featured
-    if (validatedData.is_featured) {
-      await prisma.property_media.updateMany({
-        where: { property_id: propertyId },
-        data: { is_featured: false },
+    const media = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        select id from public.properties where id = ${propertyId}::uuid for update
+      `;
+      const existing = await tx.property_media.findFirst({
+        where: { property_id: propertyId, media_url: validatedData.media_url },
       });
-    }
+      if (existing) {
+        await enqueueTrustRead(propertyId, user.id, tx);
+        return existing;
+      }
+      const lastMedia = await tx.property_media.findFirst({
+        where: { property_id: propertyId },
+        orderBy: { display_order: "desc" },
+        select: { display_order: true },
+      });
+      const nextDisplayOrder = (lastMedia?.display_order ?? 0) + 1;
 
-    const media = await prisma.property_media.create({
-      data: {
-        property_id: propertyId,
-        media_type: validatedData.media_type,
-        media_url: validatedData.media_url,
-        file_name: validatedData.file_name,
-        is_featured: validatedData.is_featured ?? false,
-        display_order: nextDisplayOrder,
-      },
+      if (validatedData.is_featured) {
+        await tx.property_media.updateMany({
+          where: { property_id: propertyId },
+          data: { is_featured: false },
+        });
+      }
+
+      const record = await tx.property_media.create({
+        data: {
+          property_id: propertyId,
+          media_type: validatedData.media_type,
+          media_url: validatedData.media_url,
+          file_name: validatedData.file_name,
+          is_featured: validatedData.is_featured ?? false,
+          display_order: nextDisplayOrder,
+        },
+      });
+      await enqueueTrustRead(propertyId, user.id, tx);
+      return record;
     });
-
-    try {
-      await enqueueTrustRead(propertyId, user.id);
-    } catch (queueError) {
-      console.error("Trust read queue error:", queueError);
-    }
 
     return NextResponse.json({ media, message: "Media uploaded successfully" }, { status: 201 });
   } catch (error) {

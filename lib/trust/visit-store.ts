@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma, Prisma } from "@/lib/prisma";
 import { nextCaseState, type CaseEvent } from "@/lib/trust/case";
 import type { VisitGate } from "@/lib/trust/visit";
 
@@ -78,8 +78,10 @@ function fromRow(row: VisitRow | undefined): StoredVisit {
   };
 }
 
-export async function readStoredVisit(propertyId: string): Promise<StoredVisit> {
-  const rows = await prisma.$queryRaw<VisitRow[]>`
+type VisitDb = Prisma.TransactionClient | typeof prisma;
+
+export async function readStoredVisit(propertyId: string, db: VisitDb = prisma): Promise<StoredVisit> {
+  const rows = await db.$queryRaw<VisitRow[]>`
     select
       p.vetting_officer_id::text as officer_id,
       p.vetting_visit_on::text as visit_day,
@@ -228,25 +230,25 @@ export async function saveRegistryConfirmation(input: {
   `;
 }
 
-async function rememberState(propertyId: string, state: string): Promise<void> {
+async function rememberState(propertyId: string, state: string, db: VisitDb = prisma): Promise<void> {
   const entry = JSON.stringify([{ state, at: new Date().toISOString() }]);
-  await prisma.$executeRaw`
+  await db.$executeRaw`
     update public.property_verification_cases
     set state_log = state_log || ${entry}::jsonb
     where property_id = ${propertyId}::uuid
   `;
 }
 
-export async function setCaseState(propertyId: string, state: string, claims?: unknown, judgment?: string): Promise<void> {
+export async function setCaseState(propertyId: string, state: string, claims?: unknown, judgment?: string, db: VisitDb = prisma): Promise<void> {
   if (claims === undefined) {
-    await prisma.$executeRaw`
+    await db.$executeRaw`
       insert into public.property_verification_cases (property_id, state)
       values (${propertyId}::uuid, ${state})
       on conflict (property_id) do update set state = excluded.state
     `;
   } else {
     const body = JSON.stringify(claims);
-    await prisma.$executeRaw`
+    await db.$executeRaw`
       insert into public.property_verification_cases (property_id, state, claims, judgment)
       values (${propertyId}::uuid, ${state}, ${body}::jsonb, ${judgment ?? null})
       on conflict (property_id) do update set
@@ -255,17 +257,17 @@ export async function setCaseState(propertyId: string, state: string, claims?: u
         judgment = excluded.judgment
     `;
   }
-  await rememberState(propertyId, state);
+  await rememberState(propertyId, state, db);
 }
 
-export async function beginPrecheck(propertyId: string): Promise<void> {
-  const current = await readStoredVisit(propertyId);
+export async function beginPrecheck(propertyId: string, db: VisitDb = prisma): Promise<void> {
+  const current = await readStoredVisit(propertyId, db);
   if (current.caseState === null || current.caseState === "draft") {
-    await setCaseState(propertyId, nextCaseState(current.caseState, "submit"));
+    await setCaseState(propertyId, nextCaseState(current.caseState, "submit"), undefined, undefined, db);
   }
-  const submitted = await readStoredVisit(propertyId);
+  const submitted = await readStoredVisit(propertyId, db);
   if (submitted.caseState === "submitted") {
-    await setCaseState(propertyId, nextCaseState(submitted.caseState, "precheck"));
+    await setCaseState(propertyId, nextCaseState(submitted.caseState, "precheck"), undefined, undefined, db);
   }
 }
 
@@ -344,14 +346,21 @@ export async function markCorrection(input: {
   `;
 }
 
-export async function resumeAfterCorrection(propertyId: string): Promise<void> {
-  await prisma.$executeRaw`
+export async function resumeAfterCorrection(propertyId: string, db: VisitDb = prisma): Promise<void> {
+  const resumed = await db.$queryRaw<Array<{ id: string }>>`
     update public.properties
-    set status = 'pending_ml_validation', verification_status = 'pending', updated_at = now()
+    set
+      status = 'pending_ml_validation',
+      verification_status = 'pending',
+      validation_submission_key = concat('listing-submit:', id::text, ':correction:', gen_random_uuid()::text),
+      updated_at = now()
     where id = ${propertyId}::uuid
       and status = 'pending_correction'
+    returning id
   `;
-  await prisma.$executeRaw`
+  if (resumed.length === 0) return;
+
+  await db.$executeRaw`
     update public.property_visit_checks
     set open_issue = null, correction_document_id = null
     where property_id = ${propertyId}::uuid

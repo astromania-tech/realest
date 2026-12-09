@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/lib/prisma/client";
+import { ValidationSubmissionConflictError } from "@/lib/validation/submit-idempotency";
 import { readValidationAsset, type ValidationAssetSource } from "@/lib/validation/validation-assets";
 import { haversineMeters } from "@/lib/trust/compare";
 import { selectDuplicateMatches } from "@/lib/trust/matches";
@@ -659,17 +660,20 @@ async function retireExhaustedJobs() {
   `;
 }
 
-export async function enqueueValidationJob(input: { propertyId: string; jobKind: ValidationJobKind; source: string; requestPayload: ValidationJobPayload; requestedBy?: string | null }) {
-  const inserted = await prisma.$queryRaw<Array<{ id: string; status: string; queued_at: string }>>(Prisma.sql`
+export async function enqueueValidationJob(input: {
+  propertyId: string;
+  jobKind: ValidationJobKind;
+  source: string;
+  requestPayload: ValidationJobPayload;
+  requestedBy?: string | null;
+  idempotencyKey?: string | null;
+  db?: Prisma.TransactionClient;
+}) {
+  const db = input.db ?? prisma;
+  const inserted = await db.$queryRaw<Array<{ id: string; property_id: string; job_kind: string; status: string; queued_at: string }>>(Prisma.sql`
     insert into public.property_validation_jobs (
-      property_id,
-      job_kind,
-      source,
-      status,
-      attempts,
-      retry_count,
-      request_payload,
-      requested_by
+      property_id, job_kind, source, status, attempts, retry_count,
+      request_payload, requested_by, idempotency_key
     ) values (
       ${input.propertyId}::uuid,
       ${input.jobKind},
@@ -678,12 +682,30 @@ export async function enqueueValidationJob(input: { propertyId: string; jobKind:
       0,
       0,
       ${JSON.stringify(input.requestPayload)}::jsonb,
-      ${input.requestedBy ?? null}::uuid
+      ${input.requestedBy ?? null}::uuid,
+      ${input.idempotencyKey ?? null}
     )
-    returning id, status, queued_at
+    on conflict (idempotency_key) where idempotency_key is not null do nothing
+    returning id, property_id, job_kind, status, queued_at
   `);
 
-  return inserted[0];
+  if (inserted[0]) return inserted[0];
+  if (!input.idempotencyKey) {
+    throw new Error("Validation job insert returned no row without an idempotency key");
+  }
+
+  const existing = await db.$queryRaw<Array<{ id: string; property_id: string; job_kind: string; status: string; queued_at: string }>>(Prisma.sql`
+    select id, property_id, job_kind, status, queued_at
+    from public.property_validation_jobs
+    where idempotency_key = ${input.idempotencyKey}
+    limit 1
+  `);
+  const job = existing[0];
+  if (!job) throw new Error("Idempotent validation job was not found after conflict");
+  if (job.property_id !== input.propertyId || job.job_kind !== input.jobKind) {
+    throw new ValidationSubmissionConflictError();
+  }
+  return job;
 }
 
 export async function getValidationJob(jobId: string) {
