@@ -49,6 +49,7 @@ export const openApiGET: OpenApiMetadata = {
                     document_type: { type: "string" },
                     document_url: { type: "string", format: "url" },
                     file_name: { type: "string" },
+                    file_size: { type: "integer", minimum: 1 },
                     verification_status: { type: "string", enum: ["pending", "approved", "rejected"] },
                     created_at: { type: "string", format: "date-time" },
                   },
@@ -103,7 +104,7 @@ export const openApiPOST: OpenApiMetadata = {
   },
   responses: {
     "201": {
-      description: "Document uploaded and submitted for verification",
+      description: "Document saved to the listing. Validation is queued when the listing state requires it.",
       content: {
         "application/json": {
           schema: {

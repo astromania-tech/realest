@@ -33,7 +33,7 @@ test("the shared form saves drafts and submits through the properties API", () =
 test("draft recovery storage is scoped to the authenticated user", () => {
   const form = read("components/patterns/forms/PropertyListingForm.tsx");
   assert.match(form, /useAuth\(\)/);
-  assert.match(form, /draftPropertyId_\$\{authUser\.id\}/);
+  assert.match(form, /draftPropertyStorageKey\(authUser\.id\)/);
   assert.match(form, /localStorage\.getItem\(draftStorageKey\)/);
   assert.match(form, /localStorage\.setItem\(draftStorageKey/);
   assert.match(form, /localStorage\.removeItem\(draftStorageKey\)/);

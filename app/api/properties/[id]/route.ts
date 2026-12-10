@@ -203,6 +203,7 @@ export async function GET(
                   document_type: true,
                   document_url: true,
                   file_name: true,
+                  file_size: true,
                   created_at: true,
                 },
                 take: 50,

@@ -1431,6 +1431,10 @@
                           "file_name": {
                             "type": "string"
                           },
+                          "file_size": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
                           "verification_status": {
                             "type": "string",
                             "enum": [
@@ -1524,7 +1528,7 @@
         },
         "responses": {
           "201": {
-            "description": "Document uploaded and submitted for verification",
+            "description": "Document saved to the listing. Validation is queued when the listing state requires it.",
             "content": {
               "application/json": {
                 "schema": {

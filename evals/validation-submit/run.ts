@@ -13,6 +13,7 @@ const worker = readFileSync("lib/validation/validation-job-worker.ts", "utf8");
 const createRoute = readFileSync("app/api/properties/route.ts", "utf8");
 const updateRoute = readFileSync("app/api/properties/[id]/route.ts", "utf8");
 const form = readFileSync("components/patterns/forms/PropertyListingForm.tsx", "utf8");
+const documentPersistence = readFileSync("lib/listings/property-documents.ts", "utf8");
 const assetRoutes = [
   "app/api/properties/[id]/media/route.ts",
   "app/api/properties/[id]/documents/route.ts",
@@ -60,10 +61,11 @@ results.set(
 
 const submitPosition = form.indexOf('method: "PUT"');
 const mediaPosition = form.indexOf("/media");
-const documentPosition = form.indexOf("/documents");
+const documentPosition = form.indexOf("await persistListingDocuments(savedDraftId)");
 results.set(
   "form-saves-assets-before-final-submit",
   mediaPosition >= 0 && documentPosition >= 0 && submitPosition > mediaPosition && submitPosition > documentPosition
+    && documentPersistence.includes("/api/properties/${encodeURIComponent(propertyId)}/documents")
     && form.includes('"Idempotency-Key": idempotencyKey')
     && form.includes('status: "pending_ml_validation"'),
 );

@@ -165,9 +165,17 @@ export function listingFormDataFromDraft(property: unknown): Partial<PropertyFor
     }),
     documents: documents.flatMap((value) => {
       const document = asRecord(value);
-      return typeof document?.document_url === "string"
-        ? [{ url: document.document_url, name: text(document.file_name, "Property document") }]
-        : [];
+      if (typeof document?.document_url !== "string") return [];
+      return [{
+        url: document.document_url,
+        name: text(document.file_name, "Property document"),
+        ...(typeof document.document_type === "string" && document.document_type
+          ? { documentType: document.document_type }
+          : {}),
+        ...(typeof document.file_size === "number" && document.file_size > 0
+          ? { fileSize: document.file_size }
+          : {}),
+      }];
     }),
     amenities: Array.isArray(savedFormData?.amenities)
       ? savedFormData.amenities.filter((value): value is string => typeof value === "string")

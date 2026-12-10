@@ -36,6 +36,13 @@ import {
 import { usePropertyListingForm } from "@/lib/hooks/usePropertyListingForm";
 import { useFileUpload } from "@/lib/hooks/useFileUpload";
 import type { PropertyListingValues } from "@/lib/validations/property";
+import { draftPropertyStorageKey } from "@/lib/listings/draft-property-storage";
+import {
+  PROPERTY_DOCUMENT_TYPES,
+  persistPropertyDocument,
+  propertyDocumentUploadIssue,
+  type PropertyDocumentType,
+} from "@/lib/listings/property-documents";
 
 interface PropertyListingFormProps {
   role?: "owner" | "agent";
@@ -60,17 +67,37 @@ function reviewValue(value: unknown): string {
   return String(value);
 }
 
-function documentFromDraft(value: unknown, index: number): { url: string; name: string } | null {
+function documentFromDraft(value: unknown, index: number): {
+  url: string;
+  name: string;
+  documentType?: PropertyDocumentType;
+  fileSize?: number;
+} | null {
   if (typeof value === "string") {
     return { url: value, name: value.split("/").pop() || `Property document ${index + 1}` };
   }
   if (!value || typeof value !== "object") return null;
-  const row = value as { url?: unknown; publicUrl?: unknown; name?: unknown };
+  const row = value as {
+    url?: unknown;
+    publicUrl?: unknown;
+    name?: unknown;
+    documentType?: unknown;
+    document_type?: unknown;
+    fileSize?: unknown;
+    file_size?: unknown;
+  };
   const url = typeof row.url === "string" ? row.url : row.publicUrl;
   if (typeof url !== "string") return null;
+  const candidateType = row.documentType ?? row.document_type;
+  const documentType = PROPERTY_DOCUMENT_TYPES.some((option) => option.value === candidateType)
+    ? candidateType as PropertyDocumentType
+    : undefined;
+  const candidateSize = row.fileSize ?? row.file_size;
   return {
     url,
     name: typeof row.name === "string" ? row.name : url.split("/").pop() || `Property document ${index + 1}`,
+    ...(documentType ? { documentType } : {}),
+    ...(typeof candidateSize === "number" && candidateSize > 0 ? { fileSize: candidateSize } : {}),
   };
 }
 
@@ -83,7 +110,7 @@ export function PropertyListingForm({
   role,
 }: PropertyListingFormProps) {
   const { user: authUser, isLoading: authLoading } = useAuth();
-  const draftStorageKey = authUser?.id ? `draftPropertyId_${authUser.id}` : null;
+  const draftStorageKey = authUser?.id ? draftPropertyStorageKey(authUser.id) : null;
   const isCanonicalDraftFlow = !propertyId && !onSubmit && !onSaveDraft;
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = isCanonicalDraftFlow ? 7 : 6;
@@ -98,6 +125,8 @@ export function PropertyListingForm({
   const [isDraftSaving, setIsDraftSaving] = useState(false);
   const [isPublished, setIsPublished] = useState(false);
   const [feedback, setFeedback] = useState<ListingFeedback | null>(null);
+  const [documentTypes, setDocumentTypes] = useState<Map<string, PropertyDocumentType | "">>(() => new Map());
+  const [persistedDocumentUrls, setPersistedDocumentUrls] = useState<Set<string>>(() => new Set());
   const draftSaveInFlight = React.useRef(false);
   const pathname = usePathname();
   const formRole = role ?? (pathname.startsWith("/agent") ? "agent" : "owner");
@@ -176,13 +205,13 @@ export function PropertyListingForm({
   React.useEffect(() => {
     const docUrls = documentUpload.files
       .filter(f => !f.isUploading && !f.error && f.publicUrl)
-      .map(f => ({ url: f.publicUrl, name: f.file.name }));
+      .map(f => ({ url: f.publicUrl, name: f.file.name, fileSize: f.file.size }));
     if (docUrls.length > 0) {
       setFormData((current) => {
         const byUrl = new Map(
           current.documents
             .map((document) => documentFromDraft(document, 0))
-            .filter((document): document is { url: string; name: string } => document !== null)
+            .filter((document): document is NonNullable<typeof document> => document !== null)
             .map((document) => [document.url, document]),
         );
         docUrls.forEach((document) => byUrl.set(document.url, document));
@@ -190,6 +219,69 @@ export function PropertyListingForm({
       });
     }
   }, [documentUpload.files, setFormData]);
+
+  const persistListingDocuments = async (listingId: string) => {
+    const uploadedByUrl = new Map(
+      documentUpload.files
+        .filter((upload) => upload.publicUrl)
+        .map((upload) => [upload.publicUrl, upload]),
+    );
+    const documentsByUrl = new Map<string, NonNullable<ReturnType<typeof documentFromDraft>>>();
+    formData.documents.forEach((document, index) => {
+      const parsed = documentFromDraft(document, index);
+      if (parsed) documentsByUrl.set(parsed.url, parsed);
+    });
+    for (const upload of uploadedByUrl.values()) {
+      const existing = documentsByUrl.get(upload.publicUrl);
+      documentsByUrl.set(upload.publicUrl, {
+        url: upload.publicUrl,
+        name: upload.file.name,
+        ...(existing?.documentType ? { documentType: existing.documentType } : {}),
+        fileSize: upload.file.size,
+      });
+    }
+
+    const documentIssue = propertyDocumentUploadIssue({
+      uploads: documentUpload.files,
+      isUploading: documentUpload.isUploading,
+      errors: documentUpload.errors,
+      documentTypeFor: (file) => {
+        const upload = documentUpload.files.find((candidate) => candidate.file === file);
+        const document = upload?.publicUrl ? documentsByUrl.get(upload.publicUrl) : null;
+        return (upload?.publicUrl ? documentTypes.get(upload.publicUrl) : "") || document?.documentType || "";
+      },
+    });
+    if (documentIssue) throw new Error(documentIssue);
+
+    for (const document of documentsByUrl.values()) {
+      const documentType = documentTypes.get(document.url) || document.documentType;
+      if (!documentType) throw new Error(`Choose a document type for ${document.name}.`);
+      const uploaded = uploadedByUrl.get(document.url);
+      await persistPropertyDocument(
+        listingId,
+        {
+          file: {
+            name: document.name,
+            ...(uploaded?.file.size || document.fileSize
+              ? { size: uploaded?.file.size ?? document.fileSize }
+              : {}),
+          },
+          publicUrl: document.url,
+        },
+        documentType,
+      );
+      setPersistedDocumentUrls((current) => new Set(current).add(document.url));
+      setFormData((current) => ({
+        ...current,
+        documents: current.documents.map((saved, index) => {
+          const parsed = documentFromDraft(saved, index);
+          return parsed?.url === document.url
+            ? { ...parsed, documentType, ...(uploaded?.file.size ? { fileSize: uploaded.file.size } : {}) }
+            : saved;
+        }),
+      }));
+    }
+  };
 
   React.useEffect(() => {
     const state = formData.state;
@@ -238,6 +330,8 @@ export function PropertyListingForm({
       return;
     }
     if (authLoading) return;
+    setDocumentTypes(new Map());
+    setPersistedDocumentUrls(new Set());
     if (!draftStorageKey) {
       setIsDraftRestoring(false);
       return;
@@ -278,6 +372,15 @@ export function PropertyListingForm({
           ...restoredFormData,
           coordinates: { ...current.coordinates, ...restoredFormData.coordinates },
         }));
+        const restoredDocuments = (restoredFormData.documents ?? [])
+          .map((document, index) => documentFromDraft(document, index))
+          .filter((document): document is NonNullable<ReturnType<typeof documentFromDraft>> => document !== null);
+        setDocumentTypes(new Map(
+          restoredDocuments.flatMap((document) => document.documentType
+            ? [[document.url, document.documentType] as const]
+            : []),
+        ));
+        setPersistedDocumentUrls(new Set(restoredDocuments.map((document) => document.url)));
         setCurrentStep(listingWizardStepFromDraft(property, totalSteps));
       })
       .catch(() => {
@@ -321,6 +424,7 @@ export function PropertyListingForm({
       if (!savedDraftId) throw new Error("The draft was saved without a property ID");
       setDraftPropertyId(savedDraftId);
       localStorage.setItem(draftStorageKey, savedDraftId);
+      await persistListingDocuments(savedDraftId);
 
       const readResponse = await fetch(`/api/properties/${encodeURIComponent(savedDraftId)}`);
       const readBody = await readResponse.json().catch(() => ({}));
@@ -491,6 +595,7 @@ export function PropertyListingForm({
       }
       setIsDraftSaving(true);
       try {
+        let listingIdForDocuments = draftPropertyId;
         if (onSaveDraft) {
           await onSaveDraft(formData);
         } else {
@@ -514,9 +619,11 @@ export function PropertyListingForm({
 
           const savedDraftId = propertyIdFromSaveResponse(body, draftPropertyId);
           if (!savedDraftId) throw new Error("The draft was saved without a property ID");
+          listingIdForDocuments = savedDraftId;
           setDraftPropertyId(savedDraftId);
           if (draftStorageKey) localStorage.setItem(draftStorageKey, savedDraftId);
         }
+        if (listingIdForDocuments) await persistListingDocuments(listingIdForDocuments);
 
         setFeedback({ kind: "success", message: "Draft saved." });
       } catch (error) {
@@ -615,32 +722,8 @@ export function PropertyListingForm({
         }
       }
 
-      const documentErrors: string[] = [];
-      const documentItems = formData.documents
-        .map((document, index) => documentFromDraft(document, index))
-        .filter((document): document is { url: string; name: string } => document !== null);
-      for (const document of documentItems) {
-        try {
-          const response = await fetch(`/api/properties/${newPropertyId}/documents`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              document_url: document.url,
-              file_name: document.name,
-              document_type: "other",
-            }),
-          });
-          if (!response.ok) {
-            const body = await response.json().catch(() => ({}));
-            documentErrors.push(`${document.name}: ${body.error || "Failed to record document"}`);
-          }
-        } catch (error) {
-          documentErrors.push(`${document.name}: ${error instanceof Error ? error.message : "Unknown error"}`);
-        }
-      }
-      if (mediaErrors.length || documentErrors.length) {
-        throw new Error([...mediaErrors, ...documentErrors].join("; "));
-      }
+      if (!isCanonicalDraftFlow) await persistListingDocuments(newPropertyId);
+      if (mediaErrors.length) throw new Error(mediaErrors.join("; "));
 
       const idempotencyStorageKey = draftStorageKey
         ? `${draftStorageKey}:submit:${newPropertyId}`
@@ -1655,49 +1738,115 @@ export function PropertyListingForm({
                     multiple
                     accept=".pdf,.doc,.docx"
                     onChange={(e) => {
-                      if (e.target.files) {
-                        documentUpload.uploadFiles(e.target.files);
-                      }
+                      const files = Array.from(e.target.files ?? []);
+                      void documentUpload.uploadFiles(files);
+                      e.target.value = "";
                     }}
+                    disabled={!draftPropertyId || documentUpload.isUploading}
                     className="hidden"
                   />
                   <RealEstButton
                     variant="tertiary"
                     onClick={() => document.getElementById('document-upload')?.click()}
                     isLoading={documentUpload.isUploading}
+                    disabled={!draftPropertyId || documentUpload.isUploading}
                   >
                     {documentUpload.isUploading ? 'Uploading...' : 'Choose Documents'}
                   </RealEstButton>
+                  {!draftPropertyId && (
+                    <p className="mt-3 text-xs text-muted-foreground" role="status">
+                      Save this listing draft before uploading property papers.
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground mt-2">
                     Accepted formats: PDF, DOC, DOCX. Max 5MB per document.
                   </p>
                 </div>
 
-                {/* Display document references restored from or saved to the server draft. */}
+                {/* Draft and uploaded papers share the same listing-scoped metadata flow. */}
                 {formData.documents.length > 0 && (
                   <div className="mt-4 space-y-2">
                     {formData.documents.map((document, index) => {
                       const item = documentFromDraft(document, index);
                       if (!item) return null;
+                      const uploadedFile = documentUpload.files.find((file) => file.publicUrl === item.url);
+                      const selectedType = documentTypes.get(item.url) ?? item.documentType ?? "";
                       return (
-                        <div key={`${item.url}-${index}`} className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                          <a href={item.url} target="_blank" rel="noreferrer" className="text-sm font-medium underline">
-                            📄 {item.name}
-                          </a>
-                          <button
-                            onClick={() => {
-                              const uploadedIndex = documentUpload.files.findIndex((file) => file.publicUrl === item.url);
-                              if (uploadedIndex >= 0) documentUpload.removeFile(uploadedIndex);
-                              handleInputChange("documents", formData.documents.filter((_, documentIndex) => documentIndex !== index));
-                            }}
-                            className="text-destructive hover:text-destructive/80"
-                            aria-label={`Remove ${item.name}`}
-                          >
-                            ✕
-                          </button>
+                        <div key={item.url} className="grid gap-3 rounded-lg bg-muted p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)_auto] sm:items-center">
+                          <div className="min-w-0">
+                            <a href={item.url} target="_blank" rel="noreferrer" className="break-all text-sm font-medium underline">
+                              📄 {item.name}
+                            </a>
+                            {uploadedFile?.isUploading && <p className="text-xs text-muted-foreground">Uploading…</p>}
+                            {item.fileSize && <p className="text-xs text-muted-foreground">{item.fileSize.toLocaleString()} bytes</p>}
+                          </div>
+                          <div>
+                            <label className="sr-only" htmlFor={`property-document-type-${index}`}>
+                              Document type for {item.name}
+                            </label>
+                            <select
+                              id={`property-document-type-${index}`}
+                              value={selectedType}
+                              onChange={(event) => {
+                                const value = event.target.value as PropertyDocumentType | "";
+                                setDocumentTypes((current) => new Map(current).set(item.url, value));
+                              }}
+                              required
+                              className="w-full rounded-md border border-input bg-background px-2 py-2 text-sm"
+                            >
+                              <option value="">Choose paper type</option>
+                              {PROPERTY_DOCUMENT_TYPES.map((option) => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          {persistedDocumentUrls.has(item.url) ? (
+                            <span className="text-xs text-muted-foreground">
+                              {item.documentType === selectedType ? "Saved to listing" : "Type change saves with draft"}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const uploadedIndex = documentUpload.files.findIndex((file) => file.publicUrl === item.url);
+                                if (uploadedIndex >= 0) documentUpload.removeFile(uploadedIndex);
+                                handleInputChange("documents", formData.documents.filter((_, documentIndex) => documentIndex !== index));
+                                setDocumentTypes((current) => {
+                                  const next = new Map(current);
+                                  next.delete(item.url);
+                                  return next;
+                                });
+                                documentUpload.clearErrors();
+                              }}
+                              className="text-sm text-destructive hover:text-destructive/80"
+                              aria-label={`Remove ${item.name}`}
+                            >
+                              Remove
+                            </button>
+                          )}
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {documentUpload.files.some((file) => file.error) && (
+                  <div className="mt-4 space-y-2">
+                    {documentUpload.files.map((file, index) => file.error ? (
+                      <div key={`${file.file.name}-${index}`} className="flex items-center justify-between rounded-lg border border-destructive p-3">
+                        <p className="text-sm text-destructive">{file.file.name}: {file.error}</p>
+                        <button
+                          type="button"
+                          className="text-sm underline"
+                          onClick={() => {
+                            documentUpload.removeFile(index);
+                            documentUpload.clearErrors();
+                          }}
+                        >
+                          Remove failed upload
+                        </button>
+                      </div>
+                    ) : null)}
                   </div>
                 )}
 

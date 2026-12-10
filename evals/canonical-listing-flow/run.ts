@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { canManageListing, canManageListingForRole } from "../../lib/listings/property-access";
 import { propertyForViewer } from "../../lib/listings/public-listing";
+import { draftPropertyStorageKey } from "../../lib/listings/draft-property-storage";
 import {
   propertyDetailsSchema,
   propertyDraftSchema,
@@ -87,7 +88,8 @@ const checks: Record<string, () => boolean> = {
     const form = read("components/patterns/forms/PropertyListingForm.tsx");
     return (
       form.includes("useAuth()") &&
-      /draftPropertyId_\$\{authUser\.id\}/.test(form) &&
+      form.includes("draftPropertyStorageKey(authUser.id)") &&
+      draftPropertyStorageKey("user-a") !== draftPropertyStorageKey("user-b") &&
       /localStorage\.getItem\(draftStorageKey\)/.test(form) &&
       /localStorage\.setItem\(draftStorageKey/.test(form) &&
       /localStorage\.removeItem\(draftStorageKey\)/.test(form) &&
