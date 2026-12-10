@@ -7,8 +7,8 @@ import { correctionReplacementAllowed } from "@/lib/trust/visit";
 import { readStoredVisit, resumeAfterCorrection } from "@/lib/trust/visit-store";
 import { z } from "zod";
 import { propertyDocumentSchema } from "@/lib/validations/property";
+import { canManagePropertyDocuments } from "@/lib/listings/document-access";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
-import { canUploadPropertyDocuments } from "@/lib/listings/property-documents";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
 
@@ -19,7 +19,7 @@ const propertyIdSchema = z.string().uuid("Invalid property ID");
 export const openApiGET: OpenApiMetadata = {
   method: "get",
   summary: "Get property documents",
-  description: "Retrieve all property documents (title deeds, permits, etc). Only accessible to property owner or admin.",
+  description: "Retrieve property documents. Accessible to the listing owner, assigned agent, or admin.",
   tags: ["Properties"],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -49,6 +49,7 @@ export const openApiGET: OpenApiMetadata = {
                     document_type: { type: "string" },
                     document_url: { type: "string", format: "url" },
                     file_name: { type: "string" },
+                    file_size: { type: "integer", minimum: 1 },
                     verification_status: { type: "string", enum: ["pending", "approved", "rejected"] },
                     created_at: { type: "string", format: "date-time" },
                   },
@@ -72,7 +73,7 @@ export const openApiGET: OpenApiMetadata = {
 export const openApiPOST: OpenApiMetadata = {
   method: "post",
   summary: "Upload property document",
-  description: "Upload property verification documents (title deeds, permits, etc). The listing owner, assigned agent, or admin can upload. Triggers ML validation service.",
+  description: "Upload property papers with document type and file size metadata. The listing owner, assigned agent, or admin can upload. Draft uploads wait for listing submission before validation; correction uploads follow the requested correction type.",
   tags: ["Properties"],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -95,6 +96,7 @@ export const openApiPOST: OpenApiMetadata = {
             document_type: { type: "string", description: "Type of document (title_deed, permit, etc)" },
             document_url: { type: "string", format: "url", description: "URL to document file" },
             file_name: { type: "string", description: "Original file name" },
+            file_size: { type: "integer", minimum: 1, description: "Uploaded file size in bytes" },
           },
         },
       },
@@ -102,7 +104,7 @@ export const openApiPOST: OpenApiMetadata = {
   },
   responses: {
     "201": {
-      description: "Document uploaded and submitted for verification",
+      description: "Document saved to the listing. Validation is queued when the listing state requires it.",
       content: {
         "application/json": {
           schema: {
@@ -143,19 +145,27 @@ export async function GET(
     // Check property exists and access
     const property = await prisma.properties.findUnique({
       where: { id: propertyId },
-      select: { owner_id: true, status: true },
+      select: { owner_id: true, agent_id: true, status: true },
     });
 
     if (!property) {
       return NextResponse.json({ error: "Property not found" }, { status: 404 });
     }
 
-    const ownerRecord = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
-    const isOwner = ownerRecord !== null && property.owner_id === ownerRecord.id;
-    const userRow = await prisma.users.findUnique({ where: { id: user.id }, select: { role: true } });
-    const isAdmin = userRow?.role === "admin";
+    const [ownerRecord, agentRecord, userRow] = await Promise.all([
+      prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } }),
+      prisma.agents.findUnique({ where: { profile_id: user.id }, select: { id: true } }),
+      prisma.users.findUnique({ where: { id: user.id }, select: { role: true } }),
+    ]);
+    const canManage = canManagePropertyDocuments({
+      role: userRow?.role,
+      propertyOwnerId: property.owner_id,
+      propertyAgentId: property.agent_id,
+      userOwnerId: ownerRecord?.id ?? null,
+      userAgentId: agentRecord?.id ?? null,
+    });
 
-    if (!isOwner && !isAdmin) {
+    if (!canManage) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
@@ -197,73 +207,85 @@ export async function POST(
     if (!property) {
       return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
     }
-
-    const userRow = await prisma.users.findUnique({
-      where: { id: user.id },
-      select: { role: true },
-    });
-    const [ownerRecord, agentRecord] = await Promise.all([
-      userRow?.role === "owner"
-        ? prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } })
-        : Promise.resolve(null),
-      userRow?.role === "agent"
-        ? prisma.agents.findUnique({ where: { profile_id: user.id }, select: { id: true } })
-        : Promise.resolve(null),
+    const [ownerRecordPost, agentRecordPost, userRowPost] = await Promise.all([
+      prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } }),
+      prisma.agents.findUnique({ where: { profile_id: user.id }, select: { id: true } }),
+      prisma.users.findUnique({ where: { id: user.id }, select: { role: true } }),
     ]);
-    const hasAccess = canUploadPropertyDocuments({
-      role: userRow?.role ?? "",
-      ownsListing: ownerRecord?.id === property.owner_id,
-      assignedToListing: agentRecord?.id === property.agent_id,
+    const canManage = canManagePropertyDocuments({
+      role: userRowPost?.role,
+      propertyOwnerId: property.owner_id,
+      propertyAgentId: property.agent_id,
+      userOwnerId: ownerRecordPost?.id ?? null,
+      userAgentId: agentRecordPost?.id ?? null,
     });
-    if (!hasAccess) {
+    if (!canManage) {
       return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
     }
 
-    if (property.status === "live") {
-      return NextResponse.json({ error: "Cannot upload documents to live properties" }, { status: 400 });
-    }
-
     const body = await request.json();
-    const validatedData = propertyDocumentSchema.parse(body);
-    const visit = property.status === "pending_correction" ? await readStoredVisit(propertyId) : null;
-    const replacement = correctionReplacementAllowed({
-      status: property.status ?? "",
-      correctionDocumentType: visit?.correctionDocumentType ?? null,
-      uploadedType: validatedData.document_type,
-    });
-    if (!replacement.ok) {
-      return NextResponse.json({ error: replacement.error }, { status: 400 });
-    }
-
-    const document = await prisma.property_documents.create({
-      data: {
-        property_id: propertyId,
-        document_type: validatedData.document_type,
-        document_url: validatedData.document_url,
-        file_name: validatedData.file_name,
-        file_size: validatedData.file_size,
-        verification_status: "pending",
-      },
-    });
-
-    if (property.status === "pending_correction") {
-      await resumeAfterCorrection(propertyId);
-    }
-
-    if (property.status !== "draft") {
-      try {
-        await enqueueTrustRead(propertyId, user.id);
-      } catch (queueError) {
-        console.error("Trust read queue error:", queueError);
+    const validatedData = propertyDocumentSchema.parse({ ...body, property_id: propertyId });
+    const result = await prisma.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<Array<{ status: string | null }>>`
+        select status
+        from public.properties
+        where id = ${propertyId}::uuid
+        for update
+      `;
+      const lockedProperty = lockedRows[0];
+      if (!lockedProperty) return { error: "Property not found or access denied", status: 404 as const };
+      if (lockedProperty.status === "live") {
+        return { error: "Cannot upload documents to live properties", status: 400 as const };
       }
-    }
 
+      const visit = lockedProperty.status === "pending_correction" ? await readStoredVisit(propertyId, tx) : null;
+      const replacement = correctionReplacementAllowed({
+        status: lockedProperty.status ?? "",
+        correctionDocumentType: visit?.correctionDocumentType ?? null,
+        uploadedType: validatedData.document_type,
+      });
+      if (!replacement.ok) return { error: replacement.error, status: 400 as const };
+
+      const existing = await tx.property_documents.findFirst({
+        where: { property_id: propertyId, document_url: validatedData.document_url },
+      });
+      const document = existing
+        ? await tx.property_documents.update({
+            where: { id: existing.id },
+            data: {
+              document_type: validatedData.document_type,
+              file_name: validatedData.file_name,
+              ...(validatedData.file_size !== undefined ? { file_size: validatedData.file_size } : {}),
+            },
+          })
+        : await tx.property_documents.create({
+            data: {
+              property_id: propertyId,
+              document_type: validatedData.document_type,
+              document_url: validatedData.document_url,
+              file_name: validatedData.file_name,
+              file_size: validatedData.file_size ?? null,
+              verification_status: "pending",
+            },
+          });
+
+      if (lockedProperty.status === "pending_correction") {
+        await resumeAfterCorrection(propertyId, tx);
+      }
+      const queued = lockedProperty.status !== "draft";
+      if (queued) await enqueueTrustRead(propertyId, user.id, tx);
+      return { document, queued };
+    });
+
+    if ("error" in result) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
     return NextResponse.json(
       {
-        document,
-        message: property.status === "draft"
-          ? "Property paper attached to draft."
-          : "Document uploaded successfully. Validation in progress.",
+        document: result.document,
+        message: result.queued
+          ? "Document uploaded successfully. Validation in progress."
+          : "Document saved to draft. Validation starts after listing submission.",
       },
       { status: 201 },
     );

@@ -26,6 +26,9 @@ export function zodToSchema(schema: z.ZodType<any>, description?: string): Recor
 
   // Basic mapping from Zod to JSON Schema
   const convert = (schema: any): any => {
+    if (schema instanceof z.ZodEffects) {
+      return convert(schema._def.schema);
+    }
     if (schema instanceof z.ZodString) {
       return { type: 'string' }
     }

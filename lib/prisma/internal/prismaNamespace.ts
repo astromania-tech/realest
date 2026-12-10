@@ -3081,6 +3081,7 @@ export const PropertiesScalarFieldEnum = {
   square_feet: 'square_feet',
   year_built: 'year_built',
   status: 'status',
+  validation_submission_key: 'validation_submission_key',
   verification_status: 'verification_status',
   created_at: 'created_at',
   updated_at: 'updated_at',
@@ -3413,7 +3414,8 @@ export const Property_validation_jobsScalarFieldEnum = {
   next_retry_at: 'next_retry_at',
   request_payload: 'request_payload',
   result: 'result',
-  requested_by: 'requested_by'
+  requested_by: 'requested_by',
+  idempotency_key: 'idempotency_key'
 } as const
 
 export type Property_validation_jobsScalarFieldEnum = (typeof Property_validation_jobsScalarFieldEnum)[keyof typeof Property_validation_jobsScalarFieldEnum]

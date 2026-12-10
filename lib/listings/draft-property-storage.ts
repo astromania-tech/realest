@@ -1,3 +1,3 @@
 export function draftPropertyStorageKey(userId: string): string {
-  return "draftPropertyId_" + userId;
+  return `draftPropertyId_${userId}`;
 }

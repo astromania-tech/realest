@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { draftPropertyStorageKey } from "../lib/listings/draft-property-storage";
+import { canManagePropertyDocuments } from "../lib/listings/document-access";
 import {
   PROPERTY_DOCUMENT_TYPES,
-  canUploadPropertyDocuments,
   persistPropertyDocument,
   propertyDocumentUploadIssue,
 } from "../lib/listings/property-documents";
@@ -30,13 +30,13 @@ const checks: Record<string, () => boolean | Promise<boolean>> = {
     };
     await persistPropertyDocument(listingId, paper, "survey_plan", fetcher);
     return requestCapture.url === `/api/properties/${listingId}/documents` &&
-      requestCapture.body?.property_id === listingId && requestCapture.body?.document_type === "survey_plan";
+      requestCapture.body?.property_id === undefined && requestCapture.body?.document_type === "survey_plan";
   },
   listing_access_is_role_scoped: () =>
-    canUploadPropertyDocuments({ role: "owner", ownsListing: true, assignedToListing: false }) &&
-    canUploadPropertyDocuments({ role: "agent", ownsListing: false, assignedToListing: true }) &&
-    canUploadPropertyDocuments({ role: "admin", ownsListing: false, assignedToListing: false }) &&
-    !canUploadPropertyDocuments({ role: "agent", ownsListing: false, assignedToListing: false }),
+    canManagePropertyDocuments({ role: "owner", propertyOwnerId: "owner-1", propertyAgentId: "agent-1", userOwnerId: "owner-1", userAgentId: null }) &&
+    canManagePropertyDocuments({ role: "agent", propertyOwnerId: "owner-1", propertyAgentId: "agent-1", userOwnerId: null, userAgentId: "agent-1" }) &&
+    canManagePropertyDocuments({ role: "admin", propertyOwnerId: "owner-1", propertyAgentId: "agent-1", userOwnerId: null, userAgentId: null }) &&
+    !canManagePropertyDocuments({ role: "agent", propertyOwnerId: "owner-1", propertyAgentId: "agent-1", userOwnerId: null, userAgentId: "agent-2" }),
   api_error_surfaces: async () => {
     const fetcher: typeof fetch = async () =>
       new Response(JSON.stringify({ error: "Document record unavailable" }), { status: 500 });
@@ -65,8 +65,8 @@ const checks: Record<string, () => boolean | Promise<boolean>> = {
     return draftPropertyStorageKey("user-a") === "draftPropertyId_user-a" &&
       draftPropertyStorageKey("user-a") !== draftPropertyStorageKey("user-b") &&
       form.includes("draftPropertyStorageKey(authUser.id)") &&
-      form.includes("if (res.status === 404)") &&
-      form.includes("keeping its recovery ID");
+      form.includes("response.status === 401 || response.status === 403 || response.status === 404") &&
+      form.includes("Unable to restore your draft. Try refreshing the page.");
   },
   openapi_matches_upload_permissions: () => {
     const route = readFileSync(join(ROOT, "app", "api", "properties", "[id]", "documents", "route.ts"), "utf8");
@@ -76,9 +76,14 @@ const checks: Record<string, () => boolean | Promise<boolean>> = {
   },
   form_saves_before_submit: () => {
     const form = readFileSync(join(ROOT, "components", "patterns", "forms", "PropertyListingForm.tsx"), "utf8");
-    return form.includes("persistPropertyDocument(draftPropertyId, uploadedDoc, documentType)") &&
+    return form.includes("await persistListingDocuments(savedDraftId)") &&
       form.includes("propertyDocumentUploadIssue(") &&
-      form.indexOf("persistPropertyDocument(draftPropertyId") < form.indexOf("status: 'pending_ml_validation'");
+      form.indexOf("await persistListingDocuments(savedDraftId)") < form.indexOf("const propertyResponse = await fetch");
+  },
+  draft_document_metadata_restores: () => {
+    const draftPersistence = readFileSync(join(ROOT, "lib", "listings", "draft-persistence.ts"), "utf8");
+    return draftPersistence.includes("documentType: document.document_type") &&
+      draftPersistence.includes("fileSize: document.file_size");
   },
 };
 

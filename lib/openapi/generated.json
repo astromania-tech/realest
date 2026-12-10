@@ -508,7 +508,7 @@
       "post": {
         "method": "post",
         "summary": "Create new property listing",
-        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Drafts stay editable; submitted listings are automatically queued for ML validation.",
+        "description": "Create a listing as a draft or submit it for validation. Submissions accept an optional Idempotency-Key; without one, a stable per-user fingerprint makes identical normalized request bodies from the same user replay the accepted listing. Use a distinct key for a deliberate new submission.",
         "tags": [
           "Properties"
         ],
@@ -517,9 +517,22 @@
             "bearerAuth": []
           }
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Optional retry key for accepted submits. Identical normalized request bodies from one user intentionally replay one accepted listing."
+          }
+        ],
         "requestBody": {
           "required": true,
-          "description": "Property details for creation",
+          "description": "Property details for creation. The optional status intent is draft or pending_ml_validation; verification_status is server-managed.",
           "content": {
             "application/json": {
               "schema": {
@@ -530,6 +543,9 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "An identical submission was already accepted and is returned as a replay"
+          },
           "201": {
             "description": "Property created successfully",
             "content": {
@@ -941,7 +957,7 @@
       "get": {
         "method": "get",
         "summary": "Get property details",
-        "description": "Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record.",
+        "description": "Public viewers receive a live, verified listing without documents, inquiries, email, or phone. The owner and an admin receive the full record; an assigned agent may view their listing without owner contact details.",
         "tags": [
           "Properties"
         ],
@@ -998,7 +1014,7 @@
       "put": {
         "method": "put",
         "summary": "Update property details",
-        "description": "Update property details before verification. Only available for draft or pending properties. Requires owner role.",
+        "description": "Update listing fields or submit a draft by transitioning it to pending_ml_validation. Verification outcomes remain server-managed. Submits accept an optional Idempotency-Key; without one, a stable per-user fingerprint lets identical retries replay safely.",
         "tags": [
           "Properties"
         ],
@@ -1008,6 +1024,17 @@
           }
         ],
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Optional retry key for listing submits."
+          },
           {
             "name": "id",
             "in": "path",
@@ -1042,7 +1069,7 @@
                     "type": "integer"
                   }
                 },
-                "x-source": "@/lib/validations/property.ts → propertyListingSchema (partial)"
+                "x-source": "@/lib/validations/property.ts → propertyListingUpdateSchema"
               }
             }
           }
@@ -1067,7 +1094,7 @@
             }
           },
           "400": {
-            "description": "Invalid data or property is already verified",
+            "description": "Invalid data, zero coordinate pair, or property is already verified",
             "content": {
               "application/json": {
                 "schema": {
@@ -1088,6 +1115,16 @@
           },
           "404": {
             "description": "Property not found or access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Property coordinates changed during the update; reload and retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -1176,7 +1213,7 @@
       "get": {
         "method": "get",
         "summary": "Get property media files",
-        "description": "Retrieve all media (images, videos) associated with a property. Published properties are visible to all users; draft properties only to the owner.",
+        "description": "Retrieve all media (images, videos) associated with a property. Published properties are public; draft properties are visible to the owner or assigned agent.",
         "tags": [
           "Properties - Media"
         ],
@@ -1253,7 +1290,7 @@
       "post": {
         "method": "post",
         "summary": "Upload media for property",
-        "description": "Upload a new media file (image or video) to a property. Only property owner can upload. Media can only be added to draft properties.",
+        "description": "Upload a new media file (image or video) to a property. The owner or assigned agent can upload while the listing is not live.",
         "tags": [
           "Properties - Media"
         ],
@@ -1343,7 +1380,7 @@
       "get": {
         "method": "get",
         "summary": "Get property documents",
-        "description": "Retrieve all property documents (title deeds, permits, etc). Only accessible to property owner or admin.",
+        "description": "Retrieve property documents. Accessible to the listing owner, assigned agent, or admin.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1394,6 +1431,10 @@
                           "file_name": {
                             "type": "string"
                           },
+                          "file_size": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
                           "verification_status": {
                             "type": "string",
                             "enum": [
@@ -1429,7 +1470,7 @@
       "post": {
         "method": "post",
         "summary": "Upload property document",
-        "description": "Upload property verification documents (title deeds, permits, etc). The listing owner, assigned agent, or admin can upload. Triggers ML validation service.",
+        "description": "Upload property papers with document type and file size metadata. The listing owner, assigned agent, or admin can upload. Draft uploads wait for listing submission before validation; correction uploads follow the requested correction type.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1474,6 +1515,11 @@
                   "file_name": {
                     "type": "string",
                     "description": "Original file name"
+                  },
+                  "file_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Uploaded file size in bytes"
                   }
                 }
               }
@@ -1482,7 +1528,7 @@
         },
         "responses": {
           "201": {
-            "description": "Document uploaded and submitted for verification",
+            "description": "Document saved to the listing. Validation is queued when the listing state requires it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3312,7 +3358,7 @@
       "post": {
         "method": "post",
         "summary": "Create dashboard property",
-        "description": "Create a new property listing from the owner dashboard. An owner or agent must already have Youverify identity approval.",
+        "description": "Create a draft property listing from the dashboard. An owner or agent must already have Youverify identity approval. Listing and verification outcomes are server-managed.",
         "tags": [
           "Dashboard - Listings"
         ],
@@ -3577,12 +3623,8 @@
                     "type": "string",
                     "enum": [
                       "image",
-                      "video",
-                      "virtual_tour"
+                      "video"
                     ]
-                  },
-                  "alt_text": {
-                    "type": "string"
                   },
                   "is_featured": {
                     "type": "boolean"
@@ -3699,7 +3741,7 @@
       "put": {
         "method": "put",
         "summary": "Update dashboard property",
-        "description": "Update owner-managed property fields before verification.",
+        "description": "Update owner-managed property fields. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.",
         "tags": [
           "Dashboard - Listings"
         ],
@@ -3725,7 +3767,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "description": "Partial property update payload"
+                "description": "Partial update for editable listing fields. Accepts draft or pending_ml_validation as a status intent; ownership, assignment, source, and verification fields are server-managed."
               }
             }
           }
@@ -3733,6 +3775,9 @@
         "responses": {
           "200": {
             "description": "Property updated successfully"
+          },
+          "400": {
+            "description": "Invalid data or unsupported listing state"
           },
           "401": {
             "description": "Unauthorized"
@@ -5574,6 +5619,95 @@
           }
         },
         "operationId": "deleteAdminEmailsCampaignsId"
+      },
+      "patch": {
+        "method": "patch",
+        "summary": "Update draft email campaign",
+        "description": "Update a draft campaign before it is sent.",
+        "tags": [
+          "Admin - Emails"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "template_name": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "audience_type": {
+                    "type": "string",
+                    "enum": [
+                      "resend_audience",
+                      "db_segment"
+                    ]
+                  },
+                  "audience_id": {
+                    "type": "string"
+                  },
+                  "audience_filter": {
+                    "type": "object"
+                  },
+                  "send_mode": {
+                    "type": "string",
+                    "enum": [
+                      "broadcast",
+                      "batch"
+                    ]
+                  },
+                  "template_props": {
+                    "type": "object"
+                  },
+                  "scheduled_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Campaign updated successfully"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Admin access required"
+          },
+          "404": {
+            "description": "Campaign not found"
+          },
+          "409": {
+            "description": "Campaign is not in draft status"
+          }
+        },
+        "operationId": "patchAdminEmailsCampaignsId"
       }
     },
     "/api/admin/emails/campaigns/{id}/send": {
@@ -6607,6 +6741,125 @@
           }
         },
         "operationId": "getPostcodeLgas"
+      }
+    },
+    "/api/dashboard/listings/{id}/media/{mediaId}": {
+      "delete": {
+        "method": "delete",
+        "summary": "Delete dashboard property media",
+        "description": "Delete one media item from an editable property owned by or assigned to the requester.",
+        "tags": [
+          "Dashboard - Listings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Media deleted. A storage cleanup warning is included if the file could not be removed."
+          },
+          "400": {
+            "description": "Listing is not editable"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Listing or media not found"
+          }
+        },
+        "operationId": "deleteDashboardListingsIdMediaMediaId"
+      },
+      "patch": {
+        "method": "patch",
+        "summary": "Feature dashboard property media",
+        "description": "Mark one property media item as the featured image or video.",
+        "tags": [
+          "Dashboard - Listings"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "is_featured"
+                ],
+                "properties": {
+                  "is_featured": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Featured media updated"
+          },
+          "400": {
+            "description": "Listing is not editable or request is invalid"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Listing or media not found"
+          }
+        },
+        "operationId": "patchDashboardListingsIdMediaMediaId"
       }
     }
   },

@@ -221,6 +221,7 @@ model properties {
   square_feet              Decimal?                   @db.Decimal
   year_built               Int?
   status                   String                     @default("'draft'::text")
+  validation_submission_key String?
   verification_status      String                     @default("pending")
   created_at               DateTime?                  @default(now()) @db.Timestamptz(6)
   updated_at               DateTime?                  @default(now()) @db.Timestamptz(6)
@@ -638,9 +639,11 @@ model property_validation_jobs {
   request_payload       Json?
   result                Json?
   requested_by          String?    @db.Uuid
+  idempotency_key       String?
   properties            properties @relation(fields: [property_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   users                 users?     @relation(fields: [requested_by], references: [id], onUpdate: NoAction)
 
+  @@unique([idempotency_key], map: "idx_property_validation_jobs_idempotency_key", where: raw("(idempotency_key IS NOT NULL)"))
   @@index([job_kind], map: "idx_property_validation_jobs_job_kind")
   @@index([next_retry_at], map: "idx_property_validation_jobs_next_retry_at", where: raw("(next_retry_at IS NOT NULL)"))
   @@index([property_id], map: "idx_property_validation_jobs_property_id")

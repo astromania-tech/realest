@@ -212,26 +212,30 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const publicUrl = signedUrlResult.public_url;
 
-    const documentRecord = await prisma.property_documents.create({
-      data: {
-        property_id: propertyId,
-        document_type: documentType,
-        document_url: publicUrl,
-        file_name: file.name,
-        file_size: file.size,
-        verification_status: "pending",
-      },
+    const documentRecord = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        select id from public.properties where id = ${propertyId}::uuid for update
+      `;
+      const existing = await tx.property_documents.findFirst({
+        where: { property_id: propertyId, document_url: publicUrl },
+      });
+      const record = existing ?? await tx.property_documents.create({
+        data: {
+          property_id: propertyId,
+          document_type: documentType,
+          document_url: publicUrl,
+          file_name: file.name,
+          file_size: file.size,
+          verification_status: "pending",
+        },
+      });
+
+      if (listing?.status === "pending_correction") {
+        await resumeAfterCorrection(propertyId, tx);
+      }
+      await enqueueTrustRead(propertyId, user.id, tx);
+      return record;
     });
-
-    if (listing?.status === "pending_correction") {
-      await resumeAfterCorrection(propertyId);
-    }
-
-    try {
-      await enqueueTrustRead(propertyId, user.id);
-    } catch (queueError) {
-      console.error("Trust read queue error:", queueError);
-    }
 
     return NextResponse.json(
       { data: documentRecord, message: "Document uploaded successfully and submitted for verification" },

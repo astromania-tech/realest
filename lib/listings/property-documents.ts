@@ -1,18 +1,6 @@
 import type { PropertyDocumentValues } from "@/lib/validations/property";
 
 export type PropertyDocumentType = PropertyDocumentValues["document_type"];
-export type PropertyDocumentActorRole = "owner" | "agent" | "admin" | string;
-
-export function canUploadPropertyDocuments(input: {
-  role: PropertyDocumentActorRole;
-  ownsListing: boolean;
-  assignedToListing: boolean;
-}): boolean {
-  if (input.role === "admin") return true;
-  if (input.role === "owner") return input.ownsListing;
-  if (input.role === "agent") return input.assignedToListing;
-  return false;
-}
 
 export const PROPERTY_DOCUMENT_TYPES = [
   { value: "title_deed", label: "Title deed" },
@@ -70,7 +58,7 @@ export function propertyDocumentUploadIssue<TFile extends { name: string }>(inpu
 }
 
 export interface PropertyDocumentUpload {
-  file: { name: string; size: number };
+  file: { name: string; size?: number };
   publicUrl: string;
 }
 
@@ -84,15 +72,13 @@ export function propertyDocumentPayload(
   }
 
   return {
-    property_id: propertyId,
     document_type: documentType,
     document_url: upload.publicUrl,
     file_name: upload.file.name,
-    file_size: upload.file.size,
-  } satisfies Pick<
-    PropertyDocumentValues,
-    "property_id" | "document_type" | "document_url" | "file_name" | "file_size"
-  >;
+    ...(typeof upload.file.size === "number" && upload.file.size > 0
+      ? { file_size: upload.file.size }
+      : {}),
+  } satisfies Pick<PropertyDocumentValues, "document_type" | "document_url" | "file_name" | "file_size">;
 }
 
 export async function persistPropertyDocument(
