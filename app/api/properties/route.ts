@@ -5,7 +5,7 @@ import { prisma, Prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { assertListingKyc } from "@/lib/kyc/store";
-import { publicListingWhere } from "@/lib/listings/public-listing";
+import { propertyForViewer, publicListingWhere } from "@/lib/listings/public-listing";
 import { hasValidListingPin, hasValidOptionalListingPin } from "@/lib/listings/location-pin";
 import {
   propertyListingSchema,
@@ -278,7 +278,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      properties,
+      properties: properties.map((property) => propertyForViewer(property, "public")),
       pagination: {
         page: validatedSearch.page,
         limit: validatedSearch.limit,
@@ -416,6 +416,7 @@ export async function POST(request: NextRequest) {
       );
     }
     const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
+    const validatedPropertyDetails = propertyDetailsSchema.parse(body);
 
     let postalCode = validatedData.postal_code;
     if (postalCode) {
@@ -555,31 +556,26 @@ export async function POST(request: NextRequest) {
         year_built: validatedData.year_built,
         status: nextStatus,
         listing_source: userRow.role === "agent" ? "agent" : "owner",
+        property_details: {
+          create: {
+            parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
+            has_pool: validatedPropertyDetails.has_pool ?? null,
+            has_garage: validatedPropertyDetails.has_garage ?? null,
+            has_garden: validatedPropertyDetails.has_garden ?? null,
+            heating_type: validatedPropertyDetails.heating_type ?? null,
+            cooling_type: validatedPropertyDetails.cooling_type ?? null,
+            flooring_type: validatedPropertyDetails.flooring_type ?? null,
+            roof_type: validatedPropertyDetails.roof_type ?? null,
+            foundation_type: validatedPropertyDetails.foundation_type ?? null,
+            ...(validatedPropertyDetails.metadata
+              ? { metadata: validatedPropertyDetails.metadata as Prisma.InputJsonValue }
+              : {}),
+            amenities: (validatedPropertyDetails.amenities as Prisma.InputJsonValue) ?? {},
+            features: (validatedPropertyDetails.features as Prisma.InputJsonValue) ?? {},
+          },
+        },
       },
     });
-
-    // Create property details
-    const validatedPropertyDetails = propertyDetailsSchema.parse(body);
-    try {
-      await prisma.property_details.create({
-        data: {
-          property_id: property.id,
-          parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
-          has_pool: validatedPropertyDetails.has_pool ?? null,
-          has_garage: validatedPropertyDetails.has_garage ?? null,
-          has_garden: validatedPropertyDetails.has_garden ?? null,
-          heating_type: validatedPropertyDetails.heating_type ?? null,
-          cooling_type: validatedPropertyDetails.cooling_type ?? null,
-          flooring_type: validatedPropertyDetails.flooring_type ?? null,
-          roof_type: validatedPropertyDetails.roof_type ?? null,
-          foundation_type: validatedPropertyDetails.foundation_type ?? null,
-          amenities: (validatedPropertyDetails.amenities as any) ?? {},
-          features: (validatedPropertyDetails.features as any) ?? {},
-        },
-      });
-    } catch (detailsError) {
-      console.error("Property details creation error:", detailsError);
-    }
 
     if (!isDraft) {
       try {

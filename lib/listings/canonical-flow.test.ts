@@ -24,8 +24,8 @@ test("legacy create entry points redirect to the shared listing route", () => {
 
 test("the shared form saves drafts and submits through the properties API", () => {
   const form = read("components/patterns/forms/PropertyListingForm.tsx");
-  assert.match(form, /draftPayloadFromFormData\(formData\)/);
-  assert.match(form, /fetch\(\s*['"]\/api\/properties['"]/);
+  assert.match(form, /listingDraftPayloadFromFormData\(formData, currentStep\)/);
+  assert.match(form, /fetch\(existingId \? `\/api\/properties\/\$\{existingId\}` : "\/api\/properties"/);
   assert.match(form, /fetch\(\s*draftPropertyId \? `\/api\/properties/);
   assert.match(form, /formRole === "agent" \? "\/agent\/identity"/);
 });
@@ -83,8 +83,8 @@ test("agent ownership is checked on draft, media, and document writes", () => {
   const detail = read("app/api/properties/[id]/route.ts");
   const media = read("app/api/properties/[id]/media/route.ts");
   const documents = read("app/api/properties/[id]/documents/route.ts");
-  assert.match(update, /canManageListing\(property/);
-  assert.match(update, /propertyDraftUpdateSchema\.parse\(body\)/);
+  assert.match(update, /canManageListingForRole\(property/);
+  assert.match(update, /propertyDraftUpdateSchema\.parse\(body(?:ForValidation)?\)/);
   assert.match(update, /const updatePropertySchema = propertyListingUpdateSchema/);
   assert.match(detail, /const canViewListing = isOwner \|\| isAgent \|\| isAdmin/);
   assert.match(detail, /const privateViewer = isOwner \|\| isAdmin/);
@@ -92,4 +92,15 @@ test("agent ownership is checked on draft, media, and document writes", () => {
   assert.match(media, /propertyMediaSchema\.parse\(\{ \.\.\.body, property_id: propertyId \}\)/);
   assert.match(documents, /canManageListing\(property/);
   assert.match(documents, /propertyDocumentSchema\.parse\(\{ \.\.\.body, property_id: propertyId \}\)/);
+});
+
+test("property GET and PUT bind agent access to the session role and assignment", () => {
+  const route = read("app/api/properties/[id]/route.ts");
+  assert.match(route, /userRow\?\.role === "agent"/);
+  assert.match(route, /const isAgent = userRow\?\.role === "agent" && agentRecord !== null && lite\.agent_id === agentRecord\.id/);
+  assert.match(route, /where: \{\s*id: propertyId,\s*\.\.\.\(isAgent && agentRecord \? \{ agent_id: agentRecord\.id \}/);
+  assert.match(route, /where: \{ id: propertyId, agent_id: agentRecordPut\.id \}/);
+  assert.match(route, /canManageListingForRole\(property/);
+  assert.match(route, /const isOwner = ownerRecord !== null && lite\.owner_id === ownerRecord\.id/);
+  assert.match(route, /const isAdmin = userRow\?\.role === "admin"/);
 });

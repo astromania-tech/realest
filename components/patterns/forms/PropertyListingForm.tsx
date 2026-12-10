@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { cn } from "@/lib/utils";
-import { parseCoordinateInput } from "@/lib/validations/property";
 import { RealEstButton } from "@/components/heroui/RealEstButton";
 import {
   Dialog,
@@ -17,6 +16,12 @@ import {
 } from "@/components/ui/dialog";
 import { isListingIdentityBlock } from "@/lib/kyc/gate";
 import { propertyIdFromSaveResponse } from "@/lib/listings/form-error";
+import {
+  listingDraftPayloadFromFormData,
+  listingFormDataFromDraft,
+  listingWizardMetadataFromFormData,
+  listingWizardStepFromDraft,
+} from "@/lib/listings/draft-persistence";
 import { ListingLocationPinControl } from "@/components/listings/ListingLocationPinControl";
 import {
   hasConfirmedListingPin,
@@ -28,7 +33,7 @@ import {
   LoadingSpinner,
   ProgressRing,
 } from "@/components/untitledui/StatusComponents";
-import { usePropertyListingForm, type PropertyFormData } from "@/lib/hooks/usePropertyListingForm";
+import { usePropertyListingForm } from "@/lib/hooks/usePropertyListingForm";
 import { useFileUpload } from "@/lib/hooks/useFileUpload";
 import type { PropertyListingValues } from "@/lib/validations/property";
 
@@ -43,49 +48,29 @@ interface PropertyListingFormProps {
 
 type ListingFeedback = { kind: "success" | "error"; message: string };
 
-function propertyTypeForApi(type: string): string {
-  const mapping: Record<string, string> = {
-    Apartment: "apartment",
-    Duplex: "duplex",
-    Bungalow: "bungalow",
-    "Boys Quarters (BQ)": "flat",
-    "Self-contained": "self_contained",
-    "Mini Flat": "mini_flat",
-    "Face-me-I-face-you": "room_and_parlor",
-    Mansion: "house",
-    Terrace: "terrace",
-    "Semi-detached": "detached_house",
-    Detached: "detached_house",
-    Penthouse: "penthouse",
-  };
-  return mapping[type] || type.toLowerCase().replace(/\s+/g, "_") || "house";
+function reviewValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "Not provided";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.length ? value.map(reviewValue).join(", ") : "None";
+  if (typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>)
+      .map(([key, entry]) => `${key.replace(/_/g, " ")}: ${reviewValue(entry)}`)
+      .join(" · ");
+  }
+  return String(value);
 }
 
-function listingTypeForApi(purpose: string): string {
-  const listingTypes: Record<string, string> = {
-    rent: "for_rent",
-    sale: "for_sale",
-    lease: "for_lease",
-    shortlet: "short_let",
-    location: "location",
-  };
-  return listingTypes[purpose] || "for_sale";
-}
-
-function draftPayloadFromFormData(formData: PropertyFormData) {
-  const parsedPrice = Number(formData.price);
-
+function documentFromDraft(value: unknown, index: number): { url: string; name: string } | null {
+  if (typeof value === "string") {
+    return { url: value, name: value.split("/").pop() || `Property document ${index + 1}` };
+  }
+  if (!value || typeof value !== "object") return null;
+  const row = value as { url?: unknown; publicUrl?: unknown; name?: unknown };
+  const url = typeof row.url === "string" ? row.url : row.publicUrl;
+  if (typeof url !== "string") return null;
   return {
-    title: formData.title.trim() || "Untitled draft",
-    property_type: propertyTypeForApi(formData.propertyType),
-    listing_type: listingTypeForApi(formData.purpose),
-    price: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0,
-    price_frequency: formData.purpose === "rent" ? "yearly" : "sale",
-    address: formData.address.trim() || formData.area.trim() || formData.lga.trim() || "Draft address",
-    city: formData.lga.trim() || formData.area.trim() || "Draft location",
-    state: formData.state || undefined,
-    description: formData.description || undefined,
-    status: "draft" as const,
+    url,
+    name: typeof row.name === "string" ? row.name : url.split("/").pop() || `Property document ${index + 1}`,
   };
 }
 
@@ -99,10 +84,12 @@ export function PropertyListingForm({
 }: PropertyListingFormProps) {
   const { user: authUser, isLoading: authLoading } = useAuth();
   const draftStorageKey = authUser?.id ? `draftPropertyId_${authUser.id}` : null;
+  const isCanonicalDraftFlow = !propertyId && !onSubmit && !onSaveDraft;
   const [currentStep, setCurrentStep] = useState(1);
-  const totalSteps = 6;
+  const totalSteps = isCanonicalDraftFlow ? 7 : 6;
   const [draftPropertyId, setDraftPropertyId] = useState<string | undefined>(propertyId);
-  const [isDraftCreating, setIsDraftCreating] = useState(false);
+  const [serverDraft, setServerDraft] = useState<Record<string, unknown> | null>(null);
+  const [isDraftRestoring, setIsDraftRestoring] = useState(isCanonicalDraftFlow);
   const [nipostLgas, setNipostLgas] = useState<Array<{ code: string; name: string | null }>>([]);
   const [nipostState, setNipostState] = useState<{ stateCode: string; stateName: string | null } | null>(null);
   const [identityOpen, setIdentityOpen] = useState(false);
@@ -111,7 +98,7 @@ export function PropertyListingForm({
   const [isDraftSaving, setIsDraftSaving] = useState(false);
   const [isPublished, setIsPublished] = useState(false);
   const [feedback, setFeedback] = useState<ListingFeedback | null>(null);
-  const draftCreateStarted = React.useRef(false);
+  const draftSaveInFlight = React.useRef(false);
   const pathname = usePathname();
   const formRole = role ?? (pathname.startsWith("/agent") ? "agent" : "owner");
   const identityHref = formRole === "agent" ? "/agent/identity" : "/owner/identity";
@@ -119,6 +106,7 @@ export function PropertyListingForm({
   // Use custom form hook with validation
   const {
     formData,
+    setFormData,
     handleInputChange,
     handleArrayToggle,
     submitForm,
@@ -177,9 +165,12 @@ export function PropertyListingForm({
       .filter(f => !f.isUploading && !f.error && f.publicUrl)
       .map(f => f.publicUrl);
     if (imageUrls.length > 0) {
-      handleInputChange('images', imageUrls);
+      setFormData((current) => ({
+        ...current,
+        images: Array.from(new Set([...current.images, ...imageUrls])),
+      }));
     }
-  }, [imageUpload.files, handleInputChange]);
+  }, [imageUpload.files, setFormData]);
 
   // Sync uploaded document URLs to form data
   React.useEffect(() => {
@@ -187,9 +178,18 @@ export function PropertyListingForm({
       .filter(f => !f.isUploading && !f.error && f.publicUrl)
       .map(f => ({ url: f.publicUrl, name: f.file.name }));
     if (docUrls.length > 0) {
-      handleInputChange('documents', docUrls);
+      setFormData((current) => {
+        const byUrl = new Map(
+          current.documents
+            .map((document) => documentFromDraft(document, 0))
+            .filter((document): document is { url: string; name: string } => document !== null)
+            .map((document) => [document.url, document]),
+        );
+        docUrls.forEach((document) => byUrl.set(document.url, document));
+        return { ...current, documents: Array.from(byUrl.values()) };
+      });
     }
-  }, [documentUpload.files, handleInputChange]);
+  }, [documentUpload.files, setFormData]);
 
   React.useEffect(() => {
     const state = formData.state;
@@ -231,93 +231,116 @@ export function PropertyListingForm({
     setFeedback({ kind: "error", message });
   };
 
-  // Create draft property when user reaches Step 5 (images) or Step 6 (documents)
+  // Recover only the signed-in user's draft, then hydrate fields from the authorized API response.
   React.useEffect(() => {
-    if (authLoading || !draftStorageKey || draftPropertyId || propertyId || currentStep < 5 || draftCreateStarted.current) return;
-    const storageKey = draftStorageKey;
-    if (!storageKey) return;
-    draftCreateStarted.current = true;
+    if (!isCanonicalDraftFlow) {
+      setIsDraftRestoring(false);
+      return;
+    }
+    if (authLoading) return;
+    if (!draftStorageKey) {
+      setIsDraftRestoring(false);
+      return;
+    }
 
-    async function createDraftProperty() {
-      setIsDraftCreating(true);
-      try {
-        // Use transform function to map property type correctly
-        const response = await fetch('/api/properties', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            // Minimal required fields for draft (propertyDraftSchema)
-            title: formData.title.trim() || 'Draft Property',
-            property_type: propertyTypeForApi(formData.propertyType),
-            listing_type: listingTypeForApi(formData.purpose),
-            price: Number(formData.price) || 0,
-            price_frequency: formData.purpose === 'rent' ? 'yearly' : 'sale',
-            address: formData.address || 'Draft Address',
-            city: formData.lga || formData.area || 'Lagos',
-            
-            // Optional fields (can be empty for draft)
-            description: formData.description || '',
-            state: formData.state || '',
-            latitude: parseCoordinateInput(formData.coordinates?.lat),
-            longitude: parseCoordinateInput(formData.coordinates?.lng),
-            country: 'NG',
-            
-            status: 'draft',
-          }),
-        });
+    const savedDraftId = localStorage.getItem(draftStorageKey);
+    if (!savedDraftId) {
+      setIsDraftRestoring(false);
+      return;
+    }
 
+    let cancelled = false;
+    setIsDraftRestoring(true);
+    fetch(`/api/properties/${encodeURIComponent(savedDraftId)}`)
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({}));
         if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          const message = typeof body.error === "string" ? body.error : "Failed to create draft property";
-          draftCreateStarted.current = false;
-          showListingSaveFailure(response.status, message);
+          if (response.status === 401 || response.status === 403 || response.status === 404) {
+            localStorage.removeItem(draftStorageKey);
+          } else if (!cancelled) {
+            setFeedback({ kind: "error", message: "Unable to restore your draft. Try refreshing the page." });
+          }
           return;
         }
 
-        const { property } = await response.json();
-        console.log('✅ Draft property created successfully:', property.id);
-        console.log('📄 Draft property data:', property);
-        setDraftPropertyId(property.id);
-        
-        // Persist to localStorage for recovery
-        localStorage.setItem(storageKey, property.id);
-      } catch (error) {
-        console.error('Failed to create draft property:', error);
-        draftCreateStarted.current = false;
-        setFeedback({
-          kind: "error",
-          message: error instanceof Error ? error.message : "Unable to save property draft. Please check your internet connection and try again.",
-        });
-      } finally {
-        setIsDraftCreating(false);
-      }
-    }
+        const property = body?.property as Record<string, unknown> | undefined;
+        if (!property || property.id !== savedDraftId || property.status !== "draft") {
+          localStorage.removeItem(draftStorageKey);
+          return;
+        }
+        if (cancelled) return;
 
-    createDraftProperty();
-    }, [authLoading, currentStep, draftPropertyId, draftStorageKey, propertyId]);
-  // Recover only the signed-in user's draft ID from localStorage.
-  React.useEffect(() => {
-    if (!authLoading && draftStorageKey && !propertyId && !draftPropertyId) {
-      const savedDraftId = localStorage.getItem(draftStorageKey);
-      if (savedDraftId) {
-        // Validate that the draft property still exists
-        fetch(`/api/properties/${savedDraftId}`)
-          .then(res => {
-            if (res.ok) {
-              setDraftPropertyId(savedDraftId);
-              console.log('✅ Recovered draft property from localStorage:', savedDraftId);
-            } else {
-              console.warn('⚠️ Stale draft property ID in localStorage, clearing:', savedDraftId);
-              localStorage.removeItem(draftStorageKey);
-            }
-          })
-          .catch(err => {
-            console.error('❌ Error validating draft property:', err);
-            localStorage.removeItem(draftStorageKey);
-          });
+        const restoredFormData = listingFormDataFromDraft(property);
+        setDraftPropertyId(savedDraftId);
+        setServerDraft(property);
+        setFormData((current) => ({
+          ...current,
+          ...restoredFormData,
+          coordinates: { ...current.coordinates, ...restoredFormData.coordinates },
+        }));
+        setCurrentStep(listingWizardStepFromDraft(property, totalSteps));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFeedback({ kind: "error", message: "Unable to restore your draft. Try refreshing the page." });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsDraftRestoring(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, draftStorageKey, isCanonicalDraftFlow, setFormData, totalSteps]);
+
+  const saveDraftToApi = async (stepToRestore: number) => {
+    if (draftSaveInFlight.current || !draftStorageKey) return null;
+    draftSaveInFlight.current = true;
+    setIsDraftSaving(true);
+    setFeedback(null);
+
+    try {
+      const existingId = draftPropertyId;
+      const response = await fetch(existingId ? `/api/properties/${existingId}` : "/api/properties", {
+        method: existingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(listingDraftPayloadFromFormData(formData, stepToRestore)),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = typeof body.error === "string" ? body.error : "Failed to save property draft";
+        showListingSaveFailure(response.status, message);
+        if (!isListingIdentityBlock(response.status, message)) {
+          setFeedback({ kind: "error", message });
+        }
+        return null;
       }
+
+      const savedDraftId = propertyIdFromSaveResponse(body, existingId);
+      if (!savedDraftId) throw new Error("The draft was saved without a property ID");
+      setDraftPropertyId(savedDraftId);
+      localStorage.setItem(draftStorageKey, savedDraftId);
+
+      const readResponse = await fetch(`/api/properties/${encodeURIComponent(savedDraftId)}`);
+      const readBody = await readResponse.json().catch(() => ({}));
+      if (!readResponse.ok || readBody?.property?.id !== savedDraftId || readBody.property.status !== "draft") {
+        throw new Error("The saved draft could not be loaded for review");
+      }
+      const savedProperty = readBody.property as Record<string, unknown>;
+      setServerDraft(savedProperty);
+      return savedProperty;
+    } catch (error) {
+      setFeedback({
+        kind: "error",
+        message: error instanceof Error ? error.message : "Unable to save the draft. Please try again.",
+      });
+      return null;
+    } finally {
+      draftSaveInFlight.current = false;
+      setIsDraftSaving(false);
     }
-  }, [authLoading, draftStorageKey, propertyId, draftPropertyId]);
+  };
 
   const nigerianStates = [
     "Abia",
@@ -434,18 +457,22 @@ export function PropertyListingForm({
 
   const kitchenTypes = ["built_in", "separate", "none"];
 
-  const needsDraftBeforeFiles = currentStep >= 5 && !draftPropertyId && !propertyId;
-
-  const nextStep = () => {
-    if (currentStep < totalSteps && !isDraftCreating && !needsDraftBeforeFiles) {
-      setCurrentStep(currentStep + 1);
+  const nextStep = async () => {
+    if (currentStep >= totalSteps || isDraftSaving || isDraftRestoring) return;
+    if (imageUpload.isUploading || documentUpload.isUploading) {
+      setFeedback({ kind: "error", message: "Wait for file uploads to finish before continuing." });
+      return;
     }
+    const next = currentStep + 1;
+    if (isCanonicalDraftFlow && !(await saveDraftToApi(next))) return;
+    setCurrentStep(next);
   };
 
-  const prevStep = () => {
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
-    }
+  const prevStep = async () => {
+    if (currentStep <= 1 || isDraftSaving || isDraftRestoring) return;
+    const previous = currentStep - 1;
+    if (isCanonicalDraftFlow && !(await saveDraftToApi(previous))) return;
+    setCurrentStep(previous);
   };
 
   const handleFormSubmit = async (isDraft = false) => {
@@ -456,6 +483,11 @@ export function PropertyListingForm({
       return;
     }
     if (isDraft) {
+      if (isCanonicalDraftFlow) {
+        const saved = await saveDraftToApi(currentStep);
+        if (saved) setFeedback({ kind: "success", message: "Draft saved to your account." });
+        return;
+      }
       setIsDraftSaving(true);
       try {
         if (onSaveDraft) {
@@ -466,7 +498,7 @@ export function PropertyListingForm({
             {
               method: draftPropertyId ? "PUT" : "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(draftPayloadFromFormData(formData)),
+              body: JSON.stringify(listingDraftPayloadFromFormData(formData, currentStep)),
             },
           );
           const body = await response.json().catch(() => ({}));
@@ -511,6 +543,16 @@ export function PropertyListingForm({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...listingData,
+            ...(isCanonicalDraftFlow
+              ? {
+                  metadata: listingWizardMetadataFromFormData(formData, totalSteps),
+                  amenities: formData.amenities,
+                  features: {
+                    infrastructure: formData.infrastructure,
+                    security: formData.security,
+                  },
+                }
+              : {}),
             status: 'pending_ml_validation', // Update status from draft to pending
           }),
         }
@@ -533,30 +575,37 @@ export function PropertyListingForm({
 
       // Step 3: Record uploaded images in property_media table
       const mediaInsertErrors: string[] = [];
-      for (const uploadedFile of imageUpload.files) {
-        if (uploadedFile.publicUrl && !uploadedFile.error) {
+      const mediaItems = formData.images.map((url, index) => ({
+        url,
+        fileName:
+          imageUpload.files.find((uploadedFile) => uploadedFile.publicUrl === url)?.file.name ??
+          url.split("/").pop() ??
+          `Property image ${index + 1}`,
+      }));
+      for (const [index, mediaItem] of mediaItems.entries()) {
+        if (mediaItem.url) {
           try {
             const mediaResponse = await fetch(`/api/properties/${newPropertyId}/media`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                media_url: uploadedFile.publicUrl,
-                file_name: uploadedFile.file.name,
+                media_url: mediaItem.url,
+                file_name: mediaItem.fileName,
                 media_type: 'image',
-                is_featured: imageUpload.files.indexOf(uploadedFile) === 0, // First image is featured
+                is_featured: index === 0,
               }),
             });
             
             if (!mediaResponse.ok) {
               const errorData = await mediaResponse.json();
               console.error('Media metadata insertion failed:', errorData);
-              mediaInsertErrors.push(`${uploadedFile.file.name}: ${errorData.error || 'Failed to record'}`);
+              mediaInsertErrors.push(`${mediaItem.fileName}: ${errorData.error || 'Failed to record'}`);
             } else {
-              console.log('Media metadata recorded:', uploadedFile.file.name);
+              console.log('Media metadata recorded:', mediaItem.fileName);
             }
           } catch (error) {
             console.error('Media metadata insertion error:', error);
-            mediaInsertErrors.push(`${uploadedFile.file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+            mediaInsertErrors.push(`${mediaItem.fileName}: ${error instanceof Error ? error.message : 'Unknown error'}`);
           }
         }
       }
@@ -567,15 +616,18 @@ export function PropertyListingForm({
 
       // Step 4: Record uploaded documents in property_documents table
       const docInsertErrors: string[] = [];
-      for (const uploadedDoc of documentUpload.files) {
-        if (uploadedDoc.publicUrl && !uploadedDoc.error) {
+      const documentItems = formData.documents
+        .map((document, index) => documentFromDraft(document, index))
+        .filter((document): document is { url: string; name: string } => document !== null);
+      for (const uploadedDoc of documentItems) {
+        if (uploadedDoc.url) {
           try {
             const docResponse = await fetch(`/api/properties/${newPropertyId}/documents`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                document_url: uploadedDoc.publicUrl,
-                file_name: uploadedDoc.file.name,
+                document_url: uploadedDoc.url,
+                file_name: uploadedDoc.name,
                 document_type: 'other', // You may want to add document type selection in the form
               }),
             });
@@ -583,13 +635,13 @@ export function PropertyListingForm({
             if (!docResponse.ok) {
               const errorData = await docResponse.json();
               console.error('Document metadata insertion failed:', errorData);
-              docInsertErrors.push(`${uploadedDoc.file.name}: ${errorData.error || 'Failed to record'}`);
+              docInsertErrors.push(`${uploadedDoc.name}: ${errorData.error || 'Failed to record'}`);
             } else {
-              console.log('Document metadata recorded:', uploadedDoc.file.name);
+              console.log('Document metadata recorded:', uploadedDoc.name);
             }
           } catch (error) {
             console.error('Document metadata insertion error:', error);
-            docInsertErrors.push(`${uploadedDoc.file.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+            docInsertErrors.push(`${uploadedDoc.name}: ${error instanceof Error ? error.message : 'Unknown error'}`);
           }
         }
       }
@@ -1532,43 +1584,27 @@ export function PropertyListingForm({
                   </p>
                 </div>
 
-                {/* Display uploaded images */}
-                {imageUpload.files.length > 0 && (
+                {/* Display image URLs restored from or saved to the server draft. */}
+                {formData.images.length > 0 && (
                   <div className="mt-4 grid grid-cols-3 gap-4">
-                    {imageUpload.files.map((file, index) => (
-                      <div key={index} className="relative group">
-                        {file.publicUrl && !file.error && (
-                          <img
-                            src={file.publicUrl}
-                            alt={file.file.name}
-                            className="w-full h-32 object-cover rounded-lg"
-                          />
-                        )}
-                        {file.isUploading && (
-                          <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-lg">
-                            <div className="text-center">
-                              <LoadingSpinner size="sm" />
-                              {file.progress !== undefined && (
-                                <p className="text-white text-xs mt-2">{Math.round(file.progress)}%</p>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                        {file.error && (
-                          <div className="w-full h-32 bg-destructive/10 border border-destructive rounded-lg flex items-center justify-center">
-                            <p className="text-xs text-destructive text-center px-2">
-                              {file.error}
-                            </p>
-                          </div>
-                        )}
-                        {!file.isUploading && !file.error && (
-                          <button
-                            onClick={() => imageUpload.removeFile(index)}
-                            className="absolute top-2 right-2 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                          >
-                            ✕
-                          </button>
-                        )}
+                    {formData.images.map((url, index) => (
+                      <div key={`${url}-${index}`} className="relative group">
+                        <img
+                          src={url}
+                          alt={`Property image ${index + 1}`}
+                          className="w-full h-32 object-cover rounded-lg"
+                        />
+                        <button
+                          onClick={() => {
+                            const uploadedIndex = imageUpload.files.findIndex((file) => file.publicUrl === url);
+                            if (uploadedIndex >= 0) imageUpload.removeFile(uploadedIndex);
+                            handleInputChange("images", formData.images.filter((image) => image !== url));
+                          }}
+                          className="absolute top-2 right-2 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                          aria-label={`Remove property image ${index + 1}`}
+                        >
+                          ✕
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -1626,39 +1662,31 @@ export function PropertyListingForm({
                   </p>
                 </div>
 
-                {/* Display uploaded documents */}
-                {documentUpload.files.length > 0 && (
+                {/* Display document references restored from or saved to the server draft. */}
+                {formData.documents.length > 0 && (
                   <div className="mt-4 space-y-2">
-                    {documentUpload.files.map((file, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between p-3 bg-muted rounded-lg"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="text-2xl">📄</span>
-                          <span className="text-sm font-medium">{file.file.name}</span>
-                        </div>
-                        {file.isUploading && (
-                          <div className="flex items-center gap-2">
-                            <LoadingSpinner size="sm" />
-                            {file.progress !== undefined && (
-                              <span className="text-xs text-muted-foreground">{Math.round(file.progress)}%</span>
-                            )}
-                          </div>
-                        )}
-                        {file.error && (
-                          <span className="text-xs text-destructive">{file.error}</span>
-                        )}
-                        {!file.isUploading && !file.error && (
+                    {formData.documents.map((document, index) => {
+                      const item = documentFromDraft(document, index);
+                      if (!item) return null;
+                      return (
+                        <div key={`${item.url}-${index}`} className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                          <a href={item.url} target="_blank" rel="noreferrer" className="text-sm font-medium underline">
+                            📄 {item.name}
+                          </a>
                           <button
-                            onClick={() => documentUpload.removeFile(index)}
+                            onClick={() => {
+                              const uploadedIndex = documentUpload.files.findIndex((file) => file.publicUrl === item.url);
+                              if (uploadedIndex >= 0) documentUpload.removeFile(uploadedIndex);
+                              handleInputChange("documents", formData.documents.filter((_, documentIndex) => documentIndex !== index));
+                            }}
                             className="text-destructive hover:text-destructive/80"
+                            aria-label={`Remove ${item.name}`}
                           >
                             ✕
                           </button>
-                        )}
-                      </div>
-                    ))}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1677,10 +1705,131 @@ export function PropertyListingForm({
           </div>
         );
 
+      case 7: {
+        const savedFormData = serverDraft ? listingFormDataFromDraft(serverDraft) : null;
+        if (!savedFormData) {
+          return (
+            <div role="alert" className="space-y-2">
+              <h3 className="text-xl font-heading font-semibold">Review listing</h3>
+              <p>The saved draft could not be loaded. Go back and save again before publishing.</p>
+            </div>
+          );
+        }
+
+        const sections: Array<{ title: string; rows: Array<[string, unknown]> }> = [
+          {
+            title: "Listing",
+            rows: [
+              ["Title", savedFormData.title],
+              ["Property type", savedFormData.propertyType],
+              ["Purpose", savedFormData.purpose],
+              ["Description", savedFormData.description],
+              ["Price", savedFormData.price ? `₦${savedFormData.price}` : ""],
+            ],
+          },
+          {
+            title: "Location",
+            rows: [
+              ["State", savedFormData.state],
+              ["LGA", savedFormData.lga],
+              ["Area", savedFormData.area],
+              ["Address", savedFormData.address],
+              ["Coordinates", savedFormData.coordinates],
+            ],
+          },
+          {
+            title: "Property details",
+            rows: [
+              ["Bedrooms", savedFormData.bedrooms],
+              ["Bathrooms", savedFormData.bathrooms],
+              ["Toilets", savedFormData.toilets],
+              ["Size", savedFormData.size],
+              ["Year built", savedFormData.yearBuilt],
+              ["Floors", savedFormData.floors],
+              ["Building material", savedFormData.buildingMaterial],
+              ["Year renovated", savedFormData.yearRenovated],
+              ["Service charge", savedFormData.serviceCharge],
+              ["Caution fee", savedFormData.cautionFee],
+              ["Legal fee", savedFormData.legalFee],
+              ["Agent fee", savedFormData.agentFee],
+            ],
+          },
+          {
+            title: "Features and amenities",
+            rows: [
+              ["Infrastructure", savedFormData.infrastructure],
+              ["Amenities", savedFormData.amenities],
+              ["Security", savedFormData.security],
+              ["Boys’ quarters", savedFormData.hasBQ],
+              ["Power", savedFormData.nepaStatus],
+              ["Water source", savedFormData.waterSource],
+              ["Internet", savedFormData.internetType],
+            ],
+          },
+        ];
+
+        const savedImages = Array.isArray(savedFormData.images) ? savedFormData.images : [];
+        const savedDocuments = Array.isArray(savedFormData.documents)
+          ? savedFormData.documents
+              .map((document, index) => documentFromDraft(document, index))
+              .filter((document): document is { url: string; name: string } => document !== null)
+          : [];
+
+        return (
+          <div className="space-y-6">
+            <div>
+              <h3 className="text-xl font-heading font-semibold">Review listing</h3>
+              <p className="mt-1 text-sm text-muted-foreground">Review the draft saved to your account before publishing.</p>
+            </div>
+            {sections.map((section) => (
+              <section key={section.title} className="rounded-lg border border-border p-4">
+                <h4 className="mb-3 font-semibold">{section.title}</h4>
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {section.rows.map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      <dd className="mt-1 break-words text-sm">{reviewValue(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+            <section className="rounded-lg border border-border p-4">
+              <h4 className="mb-3 font-semibold">Images and documents</h4>
+              <p className="text-sm">{savedImages.length} image{savedImages.length === 1 ? "" : "s"}</p>
+              {savedImages.length > 0 && (
+                <ul className="mt-2 list-inside list-disc text-sm">
+                  {savedImages.map((url, index) => (
+                    <li key={`${url}-${index}`}><a href={url} target="_blank" rel="noreferrer" className="underline">Image {index + 1}</a></li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-3 text-sm">{savedDocuments.length} document{savedDocuments.length === 1 ? "" : "s"}</p>
+              {savedDocuments.length > 0 && (
+                <ul className="mt-2 list-inside list-disc text-sm">
+                  {savedDocuments.map((document) => (
+                    <li key={document.url}><a href={document.url} target="_blank" rel="noreferrer" className="underline">{document.name}</a></li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        );
+      }
+
       default:
         return null;
     }
   };
+
+  if (isDraftRestoring) {
+    return (
+      <div className={cn("mx-auto max-w-4xl rounded-lg border border-border p-8 text-center", className)} role="status" aria-live="polite">
+        <LoadingSpinner size="md" />
+        <p className="mt-3 text-sm text-muted-foreground">Restoring your saved listing draft…</p>
+      </div>
+    );
+  }
 
   return (
     <div className={cn("max-w-4xl mx-auto", className)}>
@@ -1762,7 +1911,7 @@ export function PropertyListingForm({
       <div className="flex items-center justify-between">
         <div>
           {currentStep > 1 && (
-            <RealEstButton variant="tertiary" onClick={prevStep}>
+            <RealEstButton variant="tertiary" onClick={prevStep} disabled={isDraftSaving || isDraftRestoring}>
               ← Previous
             </RealEstButton>
           )}
@@ -1772,8 +1921,8 @@ export function PropertyListingForm({
           <RealEstButton
             variant="ghost"
             onClick={() => handleFormSubmit(true)}
-            isLoading={isSubmitting || isDraftSaving || isDraftCreating}
-            disabled={isPublished || isDraftCreating}
+            isLoading={isSubmitting || isDraftSaving}
+            disabled={isPublished || isDraftSaving || isDraftRestoring || imageUpload.isUploading || documentUpload.isUploading}
           >
             Save Draft
           </RealEstButton>
@@ -1782,16 +1931,17 @@ export function PropertyListingForm({
           <RealEstButton
             variant="neon"
             onClick={nextStep}
-            disabled={isDraftCreating || needsDraftBeforeFiles}
+            isLoading={isCanonicalDraftFlow && isDraftSaving}
+            disabled={isDraftSaving || isDraftRestoring || imageUpload.isUploading || documentUpload.isUploading}
           >
-            {isDraftCreating || needsDraftBeforeFiles ? "Preparing draft..." : "Next →"}
+            {isDraftSaving ? "Saving draft..." : "Next →"}
             </RealEstButton>
           ) : (
             <RealEstButton
               variant="neon"
               onClick={() => handleFormSubmit(false)}
               isLoading={isSubmitting}
-              disabled={isPublished || (!isValid && !isSubmitting)}
+              disabled={isPublished || isDraftSaving || isDraftRestoring || (isCanonicalDraftFlow && !serverDraft) || (!isValid && !isSubmitting)}
             >
               {isSubmitting ? "Publishing..." : "Publish Listing"}
             </RealEstButton>

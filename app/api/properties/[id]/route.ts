@@ -4,7 +4,7 @@ import { getAuthUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { isPublicListing, propertyForViewer } from "@/lib/listings/public-listing";
-import { canManageListing } from "@/lib/listings/property-access";
+import { canManageListingForRole } from "@/lib/listings/property-access";
 import { 
   isValidCoordinatePairAfterUpdate,
   isZeroCoordinatePairAfterUpdate,
@@ -105,8 +105,11 @@ export async function GET(
     }
     const propertyId = propertyIdResult.data;
 
-    const [{ data: { user } }, lite] = await Promise.all([
-      getAuthUser(),
+    const { data: { user } } = await getAuthUser();
+    const [userRow, lite] = await Promise.all([
+      user
+        ? prisma.users.findUnique({ where: { id: user.id }, select: { role: true } })
+        : Promise.resolve(null),
       prisma.properties.findUnique({
         where: { id: propertyId },
         select: {
@@ -123,28 +126,23 @@ export async function GET(
       return NextResponse.json({ error: "Property not found" }, { status: 404 });
     }
 
-    let isOwner = false;
-    let isAgent = false;
-    let isAdmin = false;
-    if (user) {
-      const [ownerRecord, agentRecord, userRow] = await Promise.all([
-        prisma.owners.findUnique({
-          where: { profile_id: user.id },
-          select: { id: true },
-        }),
-        prisma.agents.findFirst({
-          where: { profile_id: user.id },
-          select: { id: true },
-        }),
-        prisma.users.findUnique({
-          where: { id: user.id },
-          select: { role: true },
-        }),
-      ]);
-      isOwner = ownerRecord !== null && lite.owner_id === ownerRecord.id;
-      isAgent = agentRecord !== null && lite.agent_id === agentRecord.id;
-      isAdmin = userRow?.role === "admin";
-    }
+    const [ownerRecord, agentRecord] = user
+      ? await Promise.all([
+          prisma.owners.findUnique({
+            where: { profile_id: user.id },
+            select: { id: true },
+          }),
+          userRow?.role === "agent"
+            ? prisma.agents.findFirst({
+                where: { profile_id: user.id },
+                select: { id: true },
+              })
+            : Promise.resolve(null),
+        ])
+      : [null, null];
+    const isOwner = ownerRecord !== null && lite.owner_id === ownerRecord.id;
+    const isAgent = userRow?.role === "agent" && agentRecord !== null && lite.agent_id === agentRecord.id;
+    const isAdmin = userRow?.role === "admin";
 
     const canViewListing = isOwner || isAgent || isAdmin;
     const privateViewer = isOwner || isAdmin;
@@ -152,8 +150,11 @@ export async function GET(
       return NextResponse.json({ error: "Property not available" }, { status: 404 });
     }
 
-    const property = await prisma.properties.findUnique({
-      where: { id: propertyId },
+    const property = await prisma.properties.findFirst({
+      where: {
+        id: propertyId,
+        ...(isAgent && agentRecord ? { agent_id: agentRecord.id } : {}),
+      },
       select: {
         id: true,
         owner_id: true,
@@ -192,7 +193,7 @@ export async function GET(
             },
           },
         },
-        ...(privateViewer
+        ...(canViewListing
           ? {
               property_documents: {
                 select: {
@@ -204,6 +205,10 @@ export async function GET(
                 },
                 take: 50,
               },
+            }
+          : {}),
+        ...(privateViewer
+          ? {
               inquiries: {
                 select: {
                   id: true,
@@ -227,7 +232,10 @@ export async function GET(
     }
 
     return NextResponse.json({
-      property: propertyForViewer(property, privateViewer ? "private" : "public"),
+      property: propertyForViewer(
+        property,
+        privateViewer ? "private" : isAgent ? "agent" : "public",
+      ),
     });
   } catch (error) {
     console.error("Property API error:", error);
@@ -345,28 +353,49 @@ export async function PUT(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Check ownership via Prisma
-    const property = await prisma.properties.findUnique({
-      where: { id: propertyId },
-      select: {
-        owner_id: true,
-        agent_id: true,
-        status: true,
-        verification_status: true,
-        address: true,
-        city: true,
-        state: true,
-        latitude: true,
-        longitude: true,
-      },
-    });
+    const [userRowPut, ownerRecordPut] = await Promise.all([
+      prisma.users.findUnique({ where: { id: user.id }, select: { role: true } }),
+      prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } }),
+    ]);
+    const agentRecordPut = userRowPut?.role === "agent"
+      ? await prisma.agents.findFirst({ where: { profile_id: user.id }, select: { id: true } })
+      : null;
 
-    const ownerRecordPut = await prisma.owners.findUnique({ where: { profile_id: user.id }, select: { id: true } });
-    const agentRecordPut = await prisma.agents.findFirst({
-      where: { profile_id: user.id },
-      select: { id: true },
-    });
-    if (!property || !canManageListing(property, {
+    // Assigned agents resolve their property through the assignment relation.
+    const property = userRowPut?.role === "agent"
+      ? agentRecordPut
+        ? await prisma.properties.findFirst({
+            where: { id: propertyId, agent_id: agentRecordPut.id },
+            select: {
+              owner_id: true,
+              agent_id: true,
+              status: true,
+              verification_status: true,
+              address: true,
+              city: true,
+              state: true,
+              latitude: true,
+              longitude: true,
+            },
+          })
+        : null
+      : await prisma.properties.findUnique({
+          where: { id: propertyId },
+          select: {
+            owner_id: true,
+            agent_id: true,
+            status: true,
+            verification_status: true,
+            address: true,
+            city: true,
+            state: true,
+            latitude: true,
+            longitude: true,
+          },
+        });
+
+    if (!property || !canManageListingForRole(property, {
+      role: userRowPut?.role,
       ownerId: ownerRecordPut?.id ?? null,
       agentId: agentRecordPut?.id ?? null,
     })) {
@@ -470,7 +499,6 @@ export async function PUT(
       ...validatedListingFields
     } = validatedPropertyData;
     const propertyFields = Object.keys(validatedListingFields).filter(key => !["images", "documents"].includes(key));
-    let updatedProperty: any = property;
     if (propertyFields.length > 0 || writeState.status !== undefined || pinUpdate !== "omitted" || locationChanged) {
       const pinFields = pinUpdate === "set"
         ? { latitude: validatedPropertyData.latitude, longitude: validatedPropertyData.longitude }
@@ -496,30 +524,40 @@ export async function PUT(
         });
         if (result.count === 0) {
           return NextResponse.json(
-            { error: "Property coordinates changed. Reload and try again." },
+            { error: "Property changed during the update. Reload and try again." },
             { status: 409 },
           );
         }
-        updatedProperty = await prisma.properties.findUnique({ where: { id: propertyId } });
       } else {
-        updatedProperty = await prisma.properties.update({ where: { id: propertyId }, data });
+        await prisma.properties.update({ where: { id: propertyId }, data });
       }
     }
 
     // Update property details
     const detailsFields = Object.keys(validatedDetailsData);
     if (detailsFields.length > 0) {
-      try {
-        await prisma.property_details.updateMany({
-          where: { property_id: propertyId },
-          data: { ...validatedDetailsData as any, updated_at: new Date() },
+      const detailsData = { ...(validatedDetailsData as any), updated_at: new Date() };
+      const result = await prisma.property_details.updateMany({
+        where: { property_id: propertyId },
+        data: detailsData,
+      });
+      if (result.count === 0) {
+        const { created_at: _createdAt, ...detailsToCreate } = validatedDetailsData;
+        await prisma.property_details.create({
+          data: {
+            ...(detailsToCreate as any),
+            property_id: propertyId,
+            updated_at: new Date(),
+          },
         });
-      } catch (detailsError) {
-        console.error("Property details update error:", detailsError);
       }
     }
 
-    return NextResponse.json({ property: updatedProperty, message: "Property updated successfully" });
+    const responseProperty = await prisma.properties.findUnique({ where: { id: propertyId } });
+    if (!responseProperty) {
+      return NextResponse.json({ error: "Property not found" }, { status: 404 });
+    }
+    return NextResponse.json({ property: responseProperty, message: "Property updated successfully" });
   } catch (error) {
     console.error("Property update API error:", error);
     if (error instanceof z.ZodError) {

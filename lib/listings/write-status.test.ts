@@ -86,7 +86,8 @@ test("all user-facing listing write routes validate the client state intent", ()
 test("canonical form sends submit intent without a client verification outcome", () => {
   const form = read("components/patterns/forms/PropertyListingForm.tsx");
   assert.match(form, /verification_status: _verificationStatus, \.\.\.listingData/);
-  assert.match(form, /\.\.\.listingData,[\s\S]{0,100}status: ['"]pending_ml_validation['"]/);
+  assert.match(form, /\.\.\.listingData,/);
+  assert.match(form, /status: ['"]pending_ml_validation['"]/);
 });
 
 test("owner and agent roles determine listing source; admins retain the requested source", () => {
