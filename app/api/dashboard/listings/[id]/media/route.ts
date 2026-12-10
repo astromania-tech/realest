@@ -234,13 +234,27 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const publicUrl = signedUrlResult.public_url;
-
     const serviceSupabase = createServiceClient();
-    let mediaRecord;
+    let mediaRecord: Awaited<ReturnType<typeof prisma.property_media.create>> | null = null;
+    let lockedStatusFailure = false;
     try {
-      mediaRecord = await prisma.$transaction(async (tx) => {
+      const transactionResult = await prisma.$transaction(async (tx) => {
         // Serialize feature selection and initial featured uploads per property.
-        await tx.$queryRaw`SELECT id FROM properties WHERE id = ${propertyId}::uuid FOR UPDATE`;
+        const lockedRows = await tx.$queryRaw<Array<{ id: string; status: string | null }>>`
+          SELECT id, status FROM public.properties WHERE id = ${propertyId}::uuid FOR UPDATE
+        `;
+        const lockedProperty = lockedRows[0];
+        if (!lockedProperty || !canManageListingMedia(lockedProperty.status ?? "")) {
+          return { kind: "status_blocked" as const };
+        }
+
+        const existing = await tx.property_media.findFirst({
+          where: { property_id: propertyId, media_url: publicUrl },
+        });
+        if (existing) {
+          await enqueueTrustRead(propertyId, user.id, tx);
+          return { kind: "saved" as const, media: existing, reused: true };
+        }
 
         const lastMedia = await tx.property_media.findFirst({
           where: { property_id: propertyId },
@@ -256,7 +270,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           });
         }
 
-        return tx.property_media.create({
+        const record = await tx.property_media.create({
           data: {
             property_id: propertyId,
             media_type: mediaType,
@@ -266,7 +280,20 @@ export async function POST(request: Request, { params }: RouteParams) {
             is_featured: isFeatured,
           },
         });
+        await enqueueTrustRead(propertyId, user.id, tx);
+        return { kind: "saved" as const, media: record, reused: false };
       });
+
+      if (transactionResult.kind === "status_blocked") {
+        lockedStatusFailure = true;
+      } else {
+        mediaRecord = transactionResult.media;
+        // A newly created object may have been uploaded while another request changed
+        // the listing state. Do not remove storage when an existing row was reused.
+        if (transactionResult.reused) {
+          lockedStatusFailure = false;
+        }
+      }
     } catch (databaseError) {
       const { error: cleanupError } = await serviceSupabase.storage
         .from("property-media")
@@ -276,12 +303,20 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
       throw databaseError;
     }
-
-    try {
-      await enqueueTrustRead(propertyId, user.id);
-    } catch (queueError) {
-      console.error("Trust read queue error:", queueError);
+    if (lockedStatusFailure) {
+      const { error: cleanupError } = await serviceSupabase.storage
+        .from("property-media")
+        .remove([signedUrlResult.file_path]);
+      if (cleanupError) {
+        console.error("Failed to clean up media after listing became read-only:", cleanupError);
+      }
+      return NextResponse.json(
+        { error: "Media can only be added while the listing is a draft or pending review" },
+        { status: 400 },
+      );
     }
+
+    if (!mediaRecord) throw new Error("Media transaction completed without a record");
 
     return NextResponse.json(
       { data: mediaRecord, message: "Media uploaded successfully" },

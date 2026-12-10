@@ -233,20 +233,20 @@ test("PUT route requires coordinates before submission and guards concurrent upd
   const coordinateGuard = route.indexOf("const coordinatesChanged");
   const mergedPairCheck = route.indexOf("isZeroCoordinatePairAfterUpdate(", coordinateGuard);
   const submissionCheck = route.indexOf("isValidCoordinatePairAfterUpdate(", mergedPairCheck);
-  const conditionalWrite = route.indexOf("prisma.properties.updateMany(");
+  const conditionalWrite = route.indexOf("tx.properties.update({");
 
   const parsedWriteState = route.indexOf("const writeState = parseClientListingWriteState(body)");
-  const validatedStatus = route.indexOf('const isSubmission = writeState.status === "pending_ml_validation"');
+  const validatedStatus = route.indexOf('const isSubmission = requestedStatus === "pending_ml_validation"');
   assert.ok(
     parsedWriteState >= 0 && validatedStatus > parsedWriteState,
     "submission intent must come from the validated write-state parser",
   );
   assert.equal(route.includes("const isSubmission = body.status"), false);
   assert.match(route, /latitude:\s*true,\s*longitude:\s*true/);
-  assert.match(route, /latitude:\s*property\.latitude,\s*longitude:\s*property\.longitude/);
-  assert.match(route, /coordinatesChanged \|\| isSubmission/);
-  assert.match(route, /status:\s*property\.status,\s*verification_status:\s*property\.verification_status/);
-  assert.match(route, /if \(result\.count === 0\)[\s\S]{0,240}status:\s*409/);
+  assert.match(route, /select status, verification_status, validation_submission_key, latitude, longitude, address, city, state[\s\S]{0,100}for update/);
+  assert.match(route, /lockedProperty\.latitude[\s\S]{0,250}property\.latitude/);
+  assert.match(route, /lockedProperty\.status !== property\.status[\s\S]{0,240}lockedProperty\.verification_status !== property\.verification_status/);
+  assert.match(route, /Property changed during the update\. Reload and try again\.", 409/);
   assert.ok(coordinateGuard > 0 && mergedPairCheck > coordinateGuard);
   assert.ok(submissionCheck > mergedPairCheck);
   assert.ok(conditionalWrite > submissionCheck);

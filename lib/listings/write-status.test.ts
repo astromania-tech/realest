@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { parseClientListingWriteState, resolveListingCreateState, resolveListingSource } from "./write-status";
+import {
+  canClientUpdateListingStatus,
+  parseClientListingWriteState,
+  resolveListingCreateState,
+  resolveListingSource,
+} from "./write-status";
 import { parseDashboardPropertyUpdate } from "./dashboard-update";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -70,8 +75,8 @@ test("all user-facing listing write routes validate the client state intent", ()
   assert.match(propertyCreate, /resolveListingCreateState\(writeState\.status\)/);
   assert.match(propertyCreate, /status: nextStatus/);
   assert.match(propertyUpdate, /parseClientListingWriteState\(body\)/, "property PUT must validate client state intent");
-  assert.match(propertyUpdate, /writeState\.status !== undefined \? \{ status: writeState\.status \}/);
-  assert.match(propertyUpdate, /propertyFields\.length > 0 \|\| writeState\.status !== undefined/);
+  assert.match(propertyUpdate, /requestedStatus !== undefined \? \{ status: requestedStatus \}/);
+  assert.match(propertyUpdate, /propertyFields\.length > 0 \|\| requestedStatus !== undefined/);
   assert.match(dashboardCreate, /parseClientListingWriteState\(body\)/, "dashboard POST must validate client state intent");
   assert.match(dashboardCreate, /writeState\.status !== undefined && writeState\.status !== "draft"/);
   assert.match(dashboardCreate, /status:\s*['"]draft['"]/, "dashboard POST must assign draft state itself");
@@ -98,4 +103,14 @@ test("owner and agent roles determine listing source; admins retain the requeste
 
   const dashboardCreate = read("app/api/dashboard/listings/route.ts");
   assert.match(dashboardCreate, /listing_source:\s*resolveListingSource\(userRowPost\.role,\s*validPropertyData\.listing_source\)/);
+});
+
+test("PUT permits draft saves and draft-to-pending submits only", () => {
+  assert.equal(canClientUpdateListingStatus("draft", "draft"), true);
+  assert.equal(canClientUpdateListingStatus("draft", "pending_ml_validation"), true);
+  assert.equal(canClientUpdateListingStatus("pending_ml_validation", "pending_ml_validation"), true);
+  assert.equal(canClientUpdateListingStatus("pending_ml_validation", "draft"), false);
+  assert.equal(canClientUpdateListingStatus("live", "pending_ml_validation"), false);
+  assert.equal(canClientUpdateListingStatus("pending_correction", "pending_ml_validation"), false);
+  assert.equal(canClientUpdateListingStatus("rejected", "pending_ml_validation"), false);
 });

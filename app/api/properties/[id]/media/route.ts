@@ -6,6 +6,7 @@ import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { z } from "zod";
 import { propertyMediaSchema } from "@/lib/validations/property";
 import { canManageListing } from "@/lib/listings/property-access";
+import { canManageListingMedia } from "@/lib/listings/media-management";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 
 const propertyIdSchema = z.string().uuid("Invalid property ID");
@@ -204,47 +205,63 @@ export async function POST(
       return NextResponse.json({ error: "Property not found or access denied" }, { status: 404 });
     }
 
-    if (property.status === "live") {
-      return NextResponse.json({ error: "Cannot upload media to live properties" }, { status: 400 });
+    if (!canManageListingMedia(property.status ?? "")) {
+      return NextResponse.json(
+        { error: "Media can only be added while the listing is a draft or pending review" },
+        { status: 400 },
+      );
     }
 
     const body = await request.json();
     const validatedData = propertyMediaSchema.parse({ ...body, property_id: propertyId });
 
-    // Get next display order
-    const lastMedia = await prisma.property_media.findFirst({
-      where: { property_id: propertyId },
-      orderBy: { display_order: "desc" },
-      select: { display_order: true },
-    });
-    const nextDisplayOrder = (lastMedia?.display_order ?? 0) + 1;
-
-    // Unset other featured images if this is featured
-    if (validatedData.is_featured) {
-      await prisma.property_media.updateMany({
-        where: { property_id: propertyId },
-        data: { is_featured: false },
+    const result = await prisma.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<Array<{ status: string | null }>>`
+        select status from public.properties where id = ${propertyId}::uuid for update
+      `;
+      const lockedProperty = lockedRows[0];
+      if (!lockedProperty || !canManageListingMedia(lockedProperty.status ?? "")) {
+        return { error: "Media can only be added while the listing is a draft or pending review" };
+      }
+      const existing = await tx.property_media.findFirst({
+        where: { property_id: propertyId, media_url: validatedData.media_url },
       });
-    }
+      if (existing) {
+        await enqueueTrustRead(propertyId, user.id, tx);
+        return { media: existing };
+      }
+      const lastMedia = await tx.property_media.findFirst({
+        where: { property_id: propertyId },
+        orderBy: { display_order: "desc" },
+        select: { display_order: true },
+      });
+      const nextDisplayOrder = (lastMedia?.display_order ?? 0) + 1;
 
-    const media = await prisma.property_media.create({
-      data: {
-        property_id: propertyId,
-        media_type: validatedData.media_type,
-        media_url: validatedData.media_url,
-        file_name: validatedData.file_name,
-        is_featured: validatedData.is_featured ?? false,
-        display_order: nextDisplayOrder,
-      },
+      if (validatedData.is_featured) {
+        await tx.property_media.updateMany({
+          where: { property_id: propertyId },
+          data: { is_featured: false },
+        });
+      }
+
+      const record = await tx.property_media.create({
+        data: {
+          property_id: propertyId,
+          media_type: validatedData.media_type,
+          media_url: validatedData.media_url,
+          file_name: validatedData.file_name,
+          is_featured: validatedData.is_featured ?? false,
+          display_order: nextDisplayOrder,
+        },
+      });
+      await enqueueTrustRead(propertyId, user.id, tx);
+      return { media: record };
     });
 
-    try {
-      await enqueueTrustRead(propertyId, user.id);
-    } catch (queueError) {
-      console.error("Trust read queue error:", queueError);
+    if ("error" in result) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
     }
-
-    return NextResponse.json({ media, message: "Media uploaded successfully" }, { status: 201 });
+    return NextResponse.json({ media: result.media, message: "Media uploaded successfully" }, { status: 201 });
   } catch (error) {
     console.error("Media upload API error:", error);
     if (error instanceof z.ZodError) {

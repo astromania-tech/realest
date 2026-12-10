@@ -9,6 +9,13 @@ export type ClientListingWriteState =
   | { ok: true; status: ClientListingWriteStatus | undefined }
   | { ok: false; error: string };
 
+export class ListingWriteStateError extends Error {
+  constructor(message: string, readonly status: 400 | 409 = 400) {
+    super(message);
+    this.name = "ListingWriteStateError";
+  }
+}
+
 export function resolveListingCreateState(status: ClientListingWriteStatus | undefined) {
   const isDraft = status !== "pending_ml_validation";
   return {
@@ -17,16 +24,13 @@ export function resolveListingCreateState(status: ClientListingWriteStatus | und
   };
 }
 
-/**
- * Accept only the two marketplace write intents. The API maps these intents to
- * persisted listing state; clients cannot write publication or verification outcomes.
- */
-export function parseClientListingWriteState(body: unknown): ClientListingWriteState {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
+/** Clients may request draft or submit intent. Verification outcomes remain server-owned. */
+export function parseClientListingWriteState(value: unknown): ClientListingWriteState {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ok: false, error: "Invalid property data" };
   }
 
-  const payload = body as Record<string, unknown>;
+  const payload = value as Record<string, unknown>;
   if (Object.prototype.hasOwnProperty.call(payload, "verification_status")) {
     return { ok: false, error: "Verification status is managed by RealEST" };
   }
@@ -37,10 +41,17 @@ export function parseClientListingWriteState(body: unknown): ClientListingWriteS
     return { ok: true, status: status as ClientListingWriteStatus };
   }
 
-  return {
-    ok: false,
-    error: "Status must be draft or pending_ml_validation",
-  };
+  return { ok: false, error: "Status must be draft or pending_ml_validation" };
+}
+
+/** Only draft saves and draft-to-pending submits are writable status transitions. */
+export function canClientUpdateListingStatus(
+  currentStatus: string | null,
+  requestedStatus: ClientListingWriteStatus | undefined,
+): boolean {
+  if (requestedStatus === undefined) return true;
+  if (requestedStatus === "draft") return currentStatus === "draft";
+  return currentStatus === "draft" || currentStatus === "pending_ml_validation";
 }
 
 export type ListingSource = "owner" | "agent";

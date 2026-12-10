@@ -24,6 +24,7 @@ import {
   rejectCooldownSince,
 } from "@/lib/trust/listing-resubmit-limit";
 import { parseClientListingWriteState, resolveListingCreateState } from "@/lib/listings/write-status";
+import { fallbackValidationSubmissionKey, scopeValidationSubmissionKey, ValidationSubmissionConflictError, VALIDATION_SUBMIT_IDEMPOTENCY_HEADER } from "@/lib/validation/submit-idempotency";
 
 const searchQuerySchema = z.object({
   query: z.string().optional(),
@@ -302,9 +303,16 @@ export async function GET(request: NextRequest) {
 export const openApiPOST: OpenApiMetadata = {
   method: 'post',
   summary: 'Create new property listing',
-    description: 'Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. The server maps draft and submit intents to their permitted listing states and controls verification outcomes.',
+  description: 'Create a listing as a draft or submit it for validation. Submissions accept an optional Idempotency-Key; without one, a stable per-user fingerprint makes identical normalized request bodies from the same user replay the accepted listing. Use a distinct key for a deliberate new submission.',
   tags: ['Properties'],
   security: [{ bearerAuth: [] }],
+  parameters: [{
+    name: "Idempotency-Key",
+    in: 'header',
+    required: false,
+    schema: { type: 'string', minLength: 1, maxLength: 200 },
+    description: 'Optional retry key for accepted submits. Identical normalized request bodies from one user intentionally replay one accepted listing.',
+  }],
   requestBody: {
     required: true,
     description: 'Property details for creation. The optional status intent is draft or pending_ml_validation; verification_status is server-managed.',
@@ -318,6 +326,9 @@ export const openApiPOST: OpenApiMetadata = {
     },
   },
   responses: {
+    '200': {
+      description: 'An identical submission was already accepted and is returned as a replay',
+    },
     '201': {
       description: 'Property created successfully',
       content: {
@@ -417,6 +428,34 @@ export async function POST(request: NextRequest) {
     }
     const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
     const validatedPropertyDetails = propertyDetailsSchema.parse(body);
+    let submissionKey: string | null = null;
+    try {
+      if (!isDraft) {
+        submissionKey = scopeValidationSubmissionKey(user.id, request.headers.get(VALIDATION_SUBMIT_IDEMPOTENCY_HEADER))
+          ?? fallbackValidationSubmissionKey(user.id, { listing: validatedData, details: validatedPropertyDetails });
+      }
+    } catch (keyError) {
+      return NextResponse.json({ error: keyError instanceof Error ? keyError.message : "Invalid idempotency key" }, { status: 400 });
+    }
+
+    if (submissionKey) {
+      const priorJobs = await prisma.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>`
+        select property_id::text, job_kind, source, requested_by::text
+        from public.property_validation_jobs
+        where idempotency_key = ${submissionKey}
+        limit 1
+      `;
+      const prior = priorJobs[0];
+      if (prior) {
+        if (prior.job_kind !== "property" || prior.source !== "trust-reader" || prior.requested_by !== user.id) {
+          return NextResponse.json({ error: "Idempotency-Key was already used" }, { status: 409 });
+        }
+        const replayedProperty = await prisma.properties.findUnique({ where: { id: prior.property_id } });
+        if (replayedProperty) {
+          return NextResponse.json({ property: replayedProperty, message: "Property was already accepted and queued for validation." }, { status: 200 });
+        }
+      }
+    }
 
     let postalCode = validatedData.postal_code;
     if (postalCode) {
@@ -495,6 +534,21 @@ export async function POST(request: NextRequest) {
 
       const existingProperties = [byAddress, byCoords].filter(Boolean);
       if (existingProperties.length > 0) {
+        if (submissionKey) {
+          const racedJobs = await prisma.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>`
+            select property_id::text, job_kind, source, requested_by::text
+            from public.property_validation_jobs
+            where idempotency_key = ${submissionKey}
+            limit 1
+          `;
+          const raced = racedJobs[0];
+          if (raced?.job_kind === "property" && raced.source === "trust-reader" && raced.requested_by === user.id) {
+            const replayedProperty = await prisma.properties.findUnique({ where: { id: raced.property_id } });
+            if (replayedProperty) {
+              return NextResponse.json({ property: replayedProperty, message: "Property was already accepted and queued for validation." }, { status: 200 });
+            }
+          }
+        }
         return NextResponse.json(
           {
             error: "A property with this address or location already exists",
@@ -532,72 +586,93 @@ export async function POST(request: NextRequest) {
       ownerId = ownerRec.id;
     }
 
-    // Create property
-    const property = await prisma.properties.create({
-      data: {
-        owner_id: ownerId,
-        agent_id: agentId,
-        title: validatedData.title,
-        description: validatedData.description,
-        price: validatedData.price,
-        price_frequency: validatedData.price_frequency,
-        property_type: validatedData.property_type,
-        listing_type: validatedData.listing_type,
-        address: validatedData.address,
-        city: validatedData.city,
-        state: validatedData.state,
-        postal_code: postalCode,
-        country: validatedData.country,
-        latitude: validatedData.latitude as any,
-        longitude: validatedData.longitude as any,
-        bedrooms: validatedData.bedrooms,
-        bathrooms: validatedData.bathrooms,
-        square_feet: validatedData.square_feet,
-        year_built: validatedData.year_built,
-        status: nextStatus,
-        listing_source: userRow.role === "agent" ? "agent" : "owner",
-        property_details: {
-          create: {
-            parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
-            has_pool: validatedPropertyDetails.has_pool ?? null,
-            has_garage: validatedPropertyDetails.has_garage ?? null,
-            has_garden: validatedPropertyDetails.has_garden ?? null,
-            heating_type: validatedPropertyDetails.heating_type ?? null,
-            cooling_type: validatedPropertyDetails.cooling_type ?? null,
-            flooring_type: validatedPropertyDetails.flooring_type ?? null,
-            roof_type: validatedPropertyDetails.roof_type ?? null,
-            foundation_type: validatedPropertyDetails.foundation_type ?? null,
-            ...(validatedPropertyDetails.metadata
-              ? { metadata: validatedPropertyDetails.metadata as Prisma.InputJsonValue }
-              : {}),
-            amenities: (validatedPropertyDetails.amenities as Prisma.InputJsonValue) ?? {},
-            features: (validatedPropertyDetails.features as Prisma.InputJsonValue) ?? {},
+    const result = await prisma.$transaction(async (tx) => {
+      if (submissionKey) {
+        await tx.$queryRaw`select pg_advisory_xact_lock(hashtextextended(${submissionKey}, 0))`;
+        const priorJobs = await tx.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>`
+          select property_id::text, job_kind, source, requested_by::text
+          from public.property_validation_jobs
+          where idempotency_key = ${submissionKey}
+          limit 1
+        `;
+        const prior = priorJobs[0];
+        if (prior) {
+          if (prior.job_kind !== "property" || prior.source !== "trust-reader" || prior.requested_by !== user.id) {
+            throw new ValidationSubmissionConflictError();
+          }
+          const replayedProperty = await tx.properties.findUnique({ where: { id: prior.property_id } });
+          if (replayedProperty) return { property: replayedProperty, replayed: true };
+        }
+      }
+
+      const property = await tx.properties.create({
+        data: {
+          owner_id: ownerId,
+          agent_id: agentId,
+          title: validatedData.title,
+          description: validatedData.description,
+          price: validatedData.price,
+          price_frequency: validatedData.price_frequency,
+          property_type: validatedData.property_type,
+          listing_type: validatedData.listing_type,
+          address: validatedData.address,
+          city: validatedData.city,
+          state: validatedData.state,
+          postal_code: postalCode,
+          country: validatedData.country,
+          latitude: validatedData.latitude as any,
+          longitude: validatedData.longitude as any,
+          bedrooms: validatedData.bedrooms,
+          bathrooms: validatedData.bathrooms,
+          square_feet: validatedData.square_feet,
+          year_built: validatedData.year_built,
+          status: nextStatus,
+          validation_submission_key: submissionKey,
+          listing_source: userRow.role === "agent" ? "agent" : "owner",
+          property_details: {
+            create: {
+              parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
+              has_pool: validatedPropertyDetails.has_pool ?? null,
+              has_garage: validatedPropertyDetails.has_garage ?? null,
+              has_garden: validatedPropertyDetails.has_garden ?? null,
+              heating_type: validatedPropertyDetails.heating_type ?? null,
+              cooling_type: validatedPropertyDetails.cooling_type ?? null,
+              flooring_type: validatedPropertyDetails.flooring_type ?? null,
+              roof_type: validatedPropertyDetails.roof_type ?? null,
+              foundation_type: validatedPropertyDetails.foundation_type ?? null,
+              ...(validatedPropertyDetails.metadata
+                ? { metadata: validatedPropertyDetails.metadata as Prisma.InputJsonValue }
+                : {}),
+              amenities: (validatedPropertyDetails.amenities as Prisma.InputJsonValue) ?? {},
+              features: (validatedPropertyDetails.features as Prisma.InputJsonValue) ?? {},
+            },
           },
         },
-      },
-    });
+      });
 
-    if (!isDraft) {
-      try {
-        await enqueueTrustRead(property.id, user.id);
-      } catch (queueError) {
-        console.error("Trust read queue error:", queueError);
-      }
-    }
+      if (!isDraft) await enqueueTrustRead(property.id, user.id, tx);
+      return { property, replayed: false };
+    });
+    const { property, replayed } = result;
 
     return NextResponse.json(
       {
         property,
         message: isDraft
           ? "Draft saved successfully. Add photos and documents to complete your listing."
-          : "Property created successfully and queued for ML validation before human vetting.",
+          : replayed
+            ? "Property was already accepted and queued for validation."
+            : "Property created successfully and queued for ML validation before human vetting.",
       },
-      { status: 201 },
+      { status: replayed ? 200 : 201 },
     );
   } catch (error) {
     console.error("Property creation API error:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Invalid property data", details: error.errors }, { status: 400 });
+    }
+    if (error instanceof ValidationSubmissionConflictError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
     }
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

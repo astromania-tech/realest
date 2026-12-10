@@ -10,6 +10,7 @@
     { "id": "cross-user-media-requests-return-forbidden", "check": "cross_user_forbidden" },
     { "id": "feature-and-delete-mutations-scope-both-ids", "check": "mutation_scope" },
     { "id": "featured-writes-serialize-on-property-row", "check": "featured_write_serialization" },
+    { "id": "media-upload-rechecks-status-after-locking-listing", "check": "locked_status_transaction" },
     { "id": "owner-page-uses-persistent-api-and-surfaces-errors", "check": "real_ui_flow" },
     { "id": "database-record-is-removed-before-storage-cleanup", "check": "delete_ordering" },
     { "id": "database-delete-failure-does-not-remove-storage", "check": "database_failure_preserves_storage" },

@@ -1,0 +1,78 @@
+[
+  {
+    "id": "draft-assets-do-not-queue",
+    "expectedJobs": 0
+  },
+  {
+    "id": "submit-without-assets-queues-one",
+    "expectedJobs": 1
+  },
+  {
+    "id": "many-asset-calls-share-submit-key",
+    "expectedJobs": 1
+  },
+  {
+    "id": "same-submit-retry-shares-key",
+    "expectedJobs": 1
+  },
+  {
+    "id": "new-submit-key-creates-one-new-job",
+    "expectedJobs": 2
+  },
+  {
+    "id": "correction-resubmit-uses-a-fresh-key",
+    "expectedJobs": 3
+  },
+  {
+    "id": "database-constraint-covers-concurrent-inserts",
+    "expectedJobs": 1
+  },
+  {
+    "id": "form-saves-assets-before-final-submit",
+    "expectedJobs": 1
+  },
+  {
+    "id": "all-asset-routes-share-the-submit-transaction",
+    "expectedJobs": 1
+  },
+  {
+    "id": "correction-transition-enqueues-atomically",
+    "expectedJobs": 1
+  },
+  {
+    "id": "documents-authorize-owner-agent-admin-and-skip-draft-queue",
+    "expectedJobs": 0
+  },
+  {
+    "id": "create-omitted-status-defaults-to-draft",
+    "expectedJobs": 0
+  },
+  {
+    "id": "create-invalid-status-is-rejected",
+    "expectedJobs": 0
+  },
+  {
+    "id": "headerless-simultaneous-post-retries-share-one-key",
+    "expectedJobs": 1
+  },
+  {
+    "id": "put-accepts-only-draft-to-pending-transition",
+    "expectedJobs": 1
+  },
+  {
+    "id": "draft-post-and-submit-put-contract-is-preserved",
+    "expectedJobs": 1
+  },
+  {
+    "id": "document-transaction-preserves-rmvp62-metadata-and-draft-state",
+    "expectedJobs": 0
+  },
+  {
+    "id": "openapi-documents-optional-idempotency-key",
+    "expectedJobs": 1
+  },
+  {
+    "id": "put-new-key-creates-versioned-submit-job",
+    "expectedJobs": 2
+  }
+]

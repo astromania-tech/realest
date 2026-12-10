@@ -107,7 +107,6 @@ function buildSmokePropertyPayload(sourceRole: string) {
     price: 250000,
     price_frequency: 'monthly',
     status: 'pending_ml_validation',
-    verification_status: 'pending',
     images: ['/placeholder.jpg'],
   };
 }
@@ -121,13 +120,15 @@ async function loadPropertySeed(token: string, role: string) {
     return listResult.body.properties[0];
   }
 
+  const payload = buildSmokePropertyPayload(role);
   const createResult = await requestJson(`${baseUrl}/api/properties`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      'Idempotency-Key': `validation-smoke:${payload.address}`,
     },
-    body: JSON.stringify(buildSmokePropertyPayload(role)),
+    body: JSON.stringify(payload),
   });
 
   if (!createResult.response.ok) {

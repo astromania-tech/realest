@@ -68,6 +68,7 @@ export type PropertiesMinAggregateOutputType = {
   square_feet: runtime.Decimal | null
   year_built: number | null
   status: string | null
+  validation_submission_key: string | null
   verification_status: string | null
   created_at: Date | null
   updated_at: Date | null
@@ -98,6 +99,7 @@ export type PropertiesMaxAggregateOutputType = {
   square_feet: runtime.Decimal | null
   year_built: number | null
   status: string | null
+  validation_submission_key: string | null
   verification_status: string | null
   created_at: Date | null
   updated_at: Date | null
@@ -128,6 +130,7 @@ export type PropertiesCountAggregateOutputType = {
   square_feet: number
   year_built: number
   status: number
+  validation_submission_key: number
   verification_status: number
   created_at: number
   updated_at: number
@@ -180,6 +183,7 @@ export type PropertiesMinAggregateInputType = {
   square_feet?: true
   year_built?: true
   status?: true
+  validation_submission_key?: true
   verification_status?: true
   created_at?: true
   updated_at?: true
@@ -210,6 +214,7 @@ export type PropertiesMaxAggregateInputType = {
   square_feet?: true
   year_built?: true
   status?: true
+  validation_submission_key?: true
   verification_status?: true
   created_at?: true
   updated_at?: true
@@ -240,6 +245,7 @@ export type PropertiesCountAggregateInputType = {
   square_feet?: true
   year_built?: true
   status?: true
+  validation_submission_key?: true
   verification_status?: true
   created_at?: true
   updated_at?: true
@@ -357,6 +363,7 @@ export type PropertiesGroupByOutputType = {
   square_feet: runtime.Decimal | null
   year_built: number | null
   status: string
+  validation_submission_key: string | null
   verification_status: string
   created_at: Date | null
   updated_at: Date | null
@@ -410,6 +417,7 @@ export type propertiesWhereInput = {
   square_feet?: Prisma.DecimalNullableFilter<"properties"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.IntNullableFilter<"properties"> | number | null
   status?: Prisma.StringFilter<"properties"> | string
+  validation_submission_key?: Prisma.StringNullableFilter<"properties"> | string | null
   verification_status?: Prisma.StringFilter<"properties"> | string
   created_at?: Prisma.DateTimeNullableFilter<"properties"> | Date | string | null
   updated_at?: Prisma.DateTimeNullableFilter<"properties"> | Date | string | null
@@ -454,6 +462,7 @@ export type propertiesOrderByWithRelationInput = {
   square_feet?: Prisma.SortOrderInput | Prisma.SortOrder
   year_built?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  validation_submission_key?: Prisma.SortOrderInput | Prisma.SortOrder
   verification_status?: Prisma.SortOrder
   created_at?: Prisma.SortOrderInput | Prisma.SortOrder
   updated_at?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -501,6 +510,7 @@ export type propertiesWhereUniqueInput = Prisma.AtLeast<{
   square_feet?: Prisma.DecimalNullableFilter<"properties"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.IntNullableFilter<"properties"> | number | null
   status?: Prisma.StringFilter<"properties"> | string
+  validation_submission_key?: Prisma.StringNullableFilter<"properties"> | string | null
   verification_status?: Prisma.StringFilter<"properties"> | string
   created_at?: Prisma.DateTimeNullableFilter<"properties"> | Date | string | null
   updated_at?: Prisma.DateTimeNullableFilter<"properties"> | Date | string | null
@@ -545,6 +555,7 @@ export type propertiesOrderByWithAggregationInput = {
   square_feet?: Prisma.SortOrderInput | Prisma.SortOrder
   year_built?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
+  validation_submission_key?: Prisma.SortOrderInput | Prisma.SortOrder
   verification_status?: Prisma.SortOrder
   created_at?: Prisma.SortOrderInput | Prisma.SortOrder
   updated_at?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -583,6 +594,7 @@ export type propertiesScalarWhereWithAggregatesInput = {
   square_feet?: Prisma.DecimalNullableWithAggregatesFilter<"properties"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.IntNullableWithAggregatesFilter<"properties"> | number | null
   status?: Prisma.StringWithAggregatesFilter<"properties"> | string
+  validation_submission_key?: Prisma.StringNullableWithAggregatesFilter<"properties"> | string | null
   verification_status?: Prisma.StringWithAggregatesFilter<"properties"> | string
   created_at?: Prisma.DateTimeNullableWithAggregatesFilter<"properties"> | Date | string | null
   updated_at?: Prisma.DateTimeNullableWithAggregatesFilter<"properties"> | Date | string | null
@@ -612,6 +624,7 @@ export type propertiesCreateInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -655,6 +668,7 @@ export type propertiesUncheckedCreateInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -696,6 +710,7 @@ export type propertiesUpdateInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -739,6 +754,7 @@ export type propertiesUncheckedUpdateInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -781,6 +797,7 @@ export type propertiesCreateManyInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -810,6 +827,7 @@ export type propertiesUpdateManyMutationInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -839,6 +857,7 @@ export type propertiesUncheckedUpdateManyInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -889,6 +908,7 @@ export type propertiesCountOrderByAggregateInput = {
   square_feet?: Prisma.SortOrder
   year_built?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  validation_submission_key?: Prisma.SortOrder
   verification_status?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
   updated_at?: Prisma.SortOrder
@@ -929,6 +949,7 @@ export type propertiesMaxOrderByAggregateInput = {
   square_feet?: Prisma.SortOrder
   year_built?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  validation_submission_key?: Prisma.SortOrder
   verification_status?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
   updated_at?: Prisma.SortOrder
@@ -959,6 +980,7 @@ export type propertiesMinOrderByAggregateInput = {
   square_feet?: Prisma.SortOrder
   year_built?: Prisma.SortOrder
   status?: Prisma.SortOrder
+  validation_submission_key?: Prisma.SortOrder
   verification_status?: Prisma.SortOrder
   created_at?: Prisma.SortOrder
   updated_at?: Prisma.SortOrder
@@ -1252,6 +1274,7 @@ export type propertiesCreateWithoutAgentsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1294,6 +1317,7 @@ export type propertiesUncheckedCreateWithoutAgentsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1364,6 +1388,7 @@ export type propertiesScalarWhereInput = {
   square_feet?: Prisma.DecimalNullableFilter<"properties"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.IntNullableFilter<"properties"> | number | null
   status?: Prisma.StringFilter<"properties"> | string
+  validation_submission_key?: Prisma.StringNullableFilter<"properties"> | string | null
   verification_status?: Prisma.StringFilter<"properties"> | string
   created_at?: Prisma.DateTimeNullableFilter<"properties"> | Date | string | null
   updated_at?: Prisma.DateTimeNullableFilter<"properties"> | Date | string | null
@@ -1393,6 +1418,7 @@ export type propertiesCreateWithoutInquiriesInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1435,6 +1461,7 @@ export type propertiesUncheckedCreateWithoutInquiriesInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1491,6 +1518,7 @@ export type propertiesUpdateWithoutInquiriesInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1533,6 +1561,7 @@ export type propertiesUncheckedUpdateWithoutInquiriesInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1573,6 +1602,7 @@ export type propertiesCreateWithoutOwnersInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1614,6 +1644,7 @@ export type propertiesUncheckedCreateWithoutOwnersInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1681,6 +1712,7 @@ export type propertiesCreateWithoutPaymentsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1723,6 +1755,7 @@ export type propertiesUncheckedCreateWithoutPaymentsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1779,6 +1812,7 @@ export type propertiesUpdateWithoutPaymentsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1821,6 +1855,7 @@ export type propertiesUncheckedUpdateWithoutPaymentsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -1861,6 +1896,7 @@ export type propertiesCreateWithoutProperty_detailsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1903,6 +1939,7 @@ export type propertiesUncheckedCreateWithoutProperty_detailsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -1959,6 +1996,7 @@ export type propertiesUpdateWithoutProperty_detailsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2001,6 +2039,7 @@ export type propertiesUncheckedUpdateWithoutProperty_detailsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2041,6 +2080,7 @@ export type propertiesCreateWithoutProperty_documentsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2083,6 +2123,7 @@ export type propertiesUncheckedCreateWithoutProperty_documentsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2139,6 +2180,7 @@ export type propertiesUpdateWithoutProperty_documentsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2181,6 +2223,7 @@ export type propertiesUncheckedUpdateWithoutProperty_documentsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2221,6 +2264,7 @@ export type propertiesCreateWithoutProperty_visit_checksInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2263,6 +2307,7 @@ export type propertiesUncheckedCreateWithoutProperty_visit_checksInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2319,6 +2364,7 @@ export type propertiesUpdateWithoutProperty_visit_checksInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2361,6 +2407,7 @@ export type propertiesUncheckedUpdateWithoutProperty_visit_checksInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2401,6 +2448,7 @@ export type propertiesCreateWithoutProperty_verification_casesInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2443,6 +2491,7 @@ export type propertiesUncheckedCreateWithoutProperty_verification_casesInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2499,6 +2548,7 @@ export type propertiesUpdateWithoutProperty_verification_casesInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2541,6 +2591,7 @@ export type propertiesUncheckedUpdateWithoutProperty_verification_casesInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2581,6 +2632,7 @@ export type propertiesCreateWithoutProperty_field_teamsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2623,6 +2675,7 @@ export type propertiesUncheckedCreateWithoutProperty_field_teamsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2679,6 +2732,7 @@ export type propertiesUpdateWithoutProperty_field_teamsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2721,6 +2775,7 @@ export type propertiesUncheckedUpdateWithoutProperty_field_teamsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2761,6 +2816,7 @@ export type propertiesCreateWithoutProperty_verification_evidenceInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2803,6 +2859,7 @@ export type propertiesUncheckedCreateWithoutProperty_verification_evidenceInput 
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2859,6 +2916,7 @@ export type propertiesUpdateWithoutProperty_verification_evidenceInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2901,6 +2959,7 @@ export type propertiesUncheckedUpdateWithoutProperty_verification_evidenceInput 
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -2941,6 +3000,7 @@ export type propertiesCreateWithoutProperty_mediaInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -2983,6 +3043,7 @@ export type propertiesUncheckedCreateWithoutProperty_mediaInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3039,6 +3100,7 @@ export type propertiesUpdateWithoutProperty_mediaInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3081,6 +3143,7 @@ export type propertiesUncheckedUpdateWithoutProperty_mediaInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3121,6 +3184,7 @@ export type propertiesCreateWithoutReviewsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3163,6 +3227,7 @@ export type propertiesUncheckedCreateWithoutReviewsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3219,6 +3284,7 @@ export type propertiesUpdateWithoutReviewsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3261,6 +3327,7 @@ export type propertiesUncheckedUpdateWithoutReviewsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3301,6 +3368,7 @@ export type propertiesCreateWithoutSaved_propertiesInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3343,6 +3411,7 @@ export type propertiesUncheckedCreateWithoutSaved_propertiesInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3399,6 +3468,7 @@ export type propertiesUpdateWithoutSaved_propertiesInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3441,6 +3511,7 @@ export type propertiesUncheckedUpdateWithoutSaved_propertiesInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3481,6 +3552,7 @@ export type propertiesCreateWithoutProperty_validation_jobsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3523,6 +3595,7 @@ export type propertiesUncheckedCreateWithoutProperty_validation_jobsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3579,6 +3652,7 @@ export type propertiesUpdateWithoutProperty_validation_jobsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3621,6 +3695,7 @@ export type propertiesUncheckedUpdateWithoutProperty_validation_jobsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3662,6 +3737,7 @@ export type propertiesCreateManyAgentsInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3690,6 +3766,7 @@ export type propertiesUpdateWithoutAgentsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3732,6 +3809,7 @@ export type propertiesUncheckedUpdateWithoutAgentsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3773,6 +3851,7 @@ export type propertiesUncheckedUpdateManyWithoutAgentsInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3801,6 +3880,7 @@ export type propertiesCreateManyOwnersInput = {
   square_feet?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: number | null
   status?: string
+  validation_submission_key?: string | null
   verification_status?: string
   created_at?: Date | string | null
   updated_at?: Date | string | null
@@ -3830,6 +3910,7 @@ export type propertiesUpdateWithoutOwnersInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3871,6 +3952,7 @@ export type propertiesUncheckedUpdateWithoutOwnersInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -3912,6 +3994,7 @@ export type propertiesUncheckedUpdateManyWithoutOwnersInput = {
   square_feet?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
   year_built?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   status?: Prisma.StringFieldUpdateOperationsInput | string
+  validation_submission_key?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   verification_status?: Prisma.StringFieldUpdateOperationsInput | string
   created_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   updated_at?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
@@ -4045,6 +4128,7 @@ export type propertiesSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   square_feet?: boolean
   year_built?: boolean
   status?: boolean
+  validation_submission_key?: boolean
   verification_status?: boolean
   created_at?: boolean
   updated_at?: boolean
@@ -4090,6 +4174,7 @@ export type propertiesSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   square_feet?: boolean
   year_built?: boolean
   status?: boolean
+  validation_submission_key?: boolean
   verification_status?: boolean
   created_at?: boolean
   updated_at?: boolean
@@ -4122,6 +4207,7 @@ export type propertiesSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   square_feet?: boolean
   year_built?: boolean
   status?: boolean
+  validation_submission_key?: boolean
   verification_status?: boolean
   created_at?: boolean
   updated_at?: boolean
@@ -4154,6 +4240,7 @@ export type propertiesSelectScalar = {
   square_feet?: boolean
   year_built?: boolean
   status?: boolean
+  validation_submission_key?: boolean
   verification_status?: boolean
   created_at?: boolean
   updated_at?: boolean
@@ -4164,7 +4251,7 @@ export type propertiesSelectScalar = {
   vetting_visit_on?: boolean
 }
 
-export type propertiesOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "owner_id" | "title" | "description" | "price" | "property_type" | "listing_type" | "address" | "city" | "state" | "postal_code" | "country" | "latitude" | "longitude" | "bedrooms" | "bathrooms" | "square_feet" | "year_built" | "status" | "verification_status" | "created_at" | "updated_at" | "agent_id" | "listing_source" | "price_frequency" | "vetting_officer_id" | "vetting_visit_on", ExtArgs["result"]["properties"]>
+export type propertiesOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "owner_id" | "title" | "description" | "price" | "property_type" | "listing_type" | "address" | "city" | "state" | "postal_code" | "country" | "latitude" | "longitude" | "bedrooms" | "bathrooms" | "square_feet" | "year_built" | "status" | "validation_submission_key" | "verification_status" | "created_at" | "updated_at" | "agent_id" | "listing_source" | "price_frequency" | "vetting_officer_id" | "vetting_visit_on", ExtArgs["result"]["properties"]>
 export type propertiesInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   inquiries?: boolean | Prisma.properties$inquiriesArgs<ExtArgs>
   payments?: boolean | Prisma.properties$paymentsArgs<ExtArgs>
@@ -4229,6 +4316,7 @@ export type $propertiesPayload<ExtArgs extends runtime.Types.Extensions.Internal
     square_feet: runtime.Decimal | null
     year_built: number | null
     status: string
+    validation_submission_key: string | null
     verification_status: string
     created_at: Date | null
     updated_at: Date | null
@@ -4693,6 +4781,7 @@ export interface propertiesFieldRefs {
   readonly square_feet: Prisma.FieldRef<"properties", 'Decimal'>
   readonly year_built: Prisma.FieldRef<"properties", 'Int'>
   readonly status: Prisma.FieldRef<"properties", 'String'>
+  readonly validation_submission_key: Prisma.FieldRef<"properties", 'String'>
   readonly verification_status: Prisma.FieldRef<"properties", 'String'>
   readonly created_at: Prisma.FieldRef<"properties", 'DateTime'>
   readonly updated_at: Prisma.FieldRef<"properties", 'DateTime'>

@@ -120,14 +120,28 @@ test("owner media UI and write APIs use the persistent media contract", () => {
 test("featured media writes lock the property row before changing featured flags", () => {
   const uploadRoute = read("app/api/dashboard/listings/[id]/media/route.ts");
   const itemRoute = read("app/api/dashboard/listings/[id]/media/[mediaId]/route.ts");
-  const uploadTransaction = uploadRoute.slice(uploadRoute.indexOf("mediaRecord = await prisma.$transaction"));
+  const uploadTransaction = uploadRoute.slice(uploadRoute.indexOf("const transactionResult = await prisma.$transaction"));
   const featureTransaction = itemRoute.slice(itemRoute.indexOf("await prisma.$transaction(async (tx) =>"));
 
-  assert.match(uploadTransaction, /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{propertyId\}::uuid FOR UPDATE`/);
+  assert.match(uploadTransaction, /tx\.\$queryRaw<Array<\{ id: string; status: string \| null \}>>`[\s\S]*SELECT id, status FROM public\.properties[\s\S]*FOR UPDATE/);
   assert.ok(uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.updateMany"));
   assert.ok(uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.create"));
   assert.match(featureTransaction, /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{authorized\.propertyId\}::uuid FOR UPDATE`/);
   assert.ok(featureTransaction.indexOf("FOR UPDATE") < featureTransaction.indexOf("tx.property_media.updateMany"));
+});
+
+test("media upload rechecks the listing state after locking the property row", () => {
+  const uploadRoute = read("app/api/properties/[id]/media/route.ts");
+  const transaction = uploadRoute.slice(uploadRoute.indexOf("const result = await prisma.$transaction"));
+  const lock = transaction.indexOf("for update");
+  const stateCheck = transaction.indexOf("canManageListingMedia(lockedProperty.status");
+  const mediaWrite = transaction.indexOf("tx.property_media.create");
+  const queueWrite = transaction.indexOf("enqueueTrustRead(propertyId, user.id, tx)");
+
+  assert.ok(lock >= 0, "the listing row must be locked");
+  assert.ok(stateCheck > lock, "the status check must use the locked row");
+  assert.ok(mediaWrite > stateCheck, "a state change must block media insertion");
+  assert.ok(queueWrite > stateCheck, "a state change must block validation enqueue");
 });
 
 test("media deletion removes the database row before cleaning up storage", async () => {

@@ -508,13 +508,26 @@
       "post": {
         "method": "post",
         "summary": "Create new property listing",
-        "description": "Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. The server maps draft and submit intents to their permitted listing states and controls verification outcomes.",
+        "description": "Create a listing as a draft or submit it for validation. Submissions accept an optional Idempotency-Key; without one, a stable per-user fingerprint makes identical normalized request bodies from the same user replay the accepted listing. Use a distinct key for a deliberate new submission.",
         "tags": [
           "Properties"
         ],
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Optional retry key for accepted submits. Identical normalized request bodies from one user intentionally replay one accepted listing."
           }
         ],
         "requestBody": {
@@ -530,6 +543,9 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "An identical submission was already accepted and is returned as a replay"
+          },
           "201": {
             "description": "Property created successfully",
             "content": {
@@ -998,7 +1014,7 @@
       "put": {
         "method": "put",
         "summary": "Update property details",
-        "description": "Update property details before verification. Owners may request draft or pending_ml_validation state; verification outcomes are server-managed.",
+        "description": "Update listing fields or submit a draft by transitioning it to pending_ml_validation. Verification outcomes remain server-managed. Submits accept an optional Idempotency-Key; without one, a stable per-user fingerprint lets identical retries replay safely.",
         "tags": [
           "Properties"
         ],
@@ -1008,6 +1024,17 @@
           }
         ],
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Optional retry key for listing submits."
+          },
           {
             "name": "id",
             "in": "path",
@@ -1353,7 +1380,7 @@
       "get": {
         "method": "get",
         "summary": "Get property documents",
-        "description": "Retrieve all property documents (title deeds, permits, etc). Only accessible to the listing owner, assigned agent, or admin.",
+        "description": "Retrieve property documents. Accessible to the listing owner, assigned agent, or admin.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1439,7 +1466,7 @@
       "post": {
         "method": "post",
         "summary": "Upload property document",
-        "description": "Upload property verification documents (title deeds, permits, etc). The owner or assigned agent can upload. Triggers ML validation service.",
+        "description": "Upload property papers with document type and file size metadata. The listing owner, assigned agent, or admin can upload. Draft uploads wait for listing submission before validation; correction uploads follow the requested correction type.",
         "tags": [
           "Properties - Documents"
         ],
@@ -1484,6 +1511,11 @@
                   "file_name": {
                     "type": "string",
                     "description": "Original file name"
+                  },
+                  "file_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Uploaded file size in bytes"
                   }
                 }
               }

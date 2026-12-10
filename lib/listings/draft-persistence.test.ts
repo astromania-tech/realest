@@ -169,8 +169,8 @@ test("draft API create and update persist details metadata instead of swallowing
   assert.match(createRoute, /const validatedPropertyDetails = propertyDetailsSchema\.parse\(body\)/);
   assert.match(createRoute, /property_details:\s*\{\s*create:/);
   assert.match(createRoute, /metadata: validatedPropertyDetails\.metadata as Prisma\.InputJsonValue/);
-  assert.match(updateRoute, /const result = await prisma\.property_details\.updateMany/);
-  assert.match(updateRoute, /if \(result\.count === 0\)/);
+  assert.match(updateRoute, /const updated = await tx\.property_details\.updateMany/);
+  assert.match(updateRoute, /if \(updated\.count === 0\)/);
   assert.doesNotMatch(updateRoute, /catch \(detailsError\)/);
   assert.match(updateRoute, /\.\.\.\(canViewListing\s*\?\s*\{\s*property_documents:/);
   assert.match(updateRoute, /privateViewer \? "private" : isAgent \? "agent" : "public"/);

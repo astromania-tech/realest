@@ -98,15 +98,17 @@ const checks: Record<string, () => boolean> = {
     const route = read("app/api/properties/[id]/route.ts");
     return (
       route.includes("const propertyId = propertyIdResult.data") &&
-      /prisma\.properties\.update(?:Many)?\(\{\s*where: \{\s*id: propertyId/.test(route) &&
-      !/prisma\.properties\.update\(\{\s*where: \{ id \}/.test(route)
+      route.includes("where id = ${propertyId}::uuid for update") &&
+      /tx\.properties\.update\(\{\s*where: \{ id: propertyId,?\s*\}\s*,?\s*data:/.test(route) &&
+      !/tx\.properties\.update\(\{\s*where: \{ id \}/.test(route)
     );
   },
   agent_resources: () => {
     const update = read("app/api/properties/[id]/route.ts");
     const media = read("app/api/properties/[id]/media/route.ts");
     const documents = read("app/api/properties/[id]/documents/route.ts");
-    return [media, documents].every((source) => source.includes("canManageListing(property")) &&
+    return media.includes("canManageListing(property") &&
+      documents.includes("canManagePropertyDocuments(") &&
       update.includes("canManageListingForRole(property") &&
       update.includes("const canViewListing = isOwner || isAgent || isAdmin") &&
       update.includes("const privateViewer = isOwner || isAdmin");
@@ -189,8 +191,8 @@ const checks: Record<string, () => boolean> = {
   },
   details_only_update_returns_full_property: () => {
     const route = read("app/api/properties/[id]/route.ts");
-    const readIndex = route.indexOf("const responseProperty = await prisma.properties.findUnique({ where: { id: propertyId } });");
-    const responseIndex = route.indexOf("property: responseProperty");
+    const readIndex = route.indexOf("const responseProperty = await tx.properties.findUnique({ where: { id: propertyId } });");
+    const responseIndex = route.indexOf("property: result.property");
     return readIndex !== -1 && responseIndex > readIndex;
   },
   property_type_labels_round_trip: () => {

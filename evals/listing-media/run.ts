@@ -81,13 +81,27 @@ const checks: Record<string, () => boolean> = {
     return databaseDelete !== -1 && storageDelete > databaseDelete;
   },
   featured_write_serialization: () => {
-    const uploadTransaction = uploadRoute.slice(uploadRoute.indexOf("mediaRecord = await prisma.$transaction"));
+    const uploadTransaction = uploadRoute.slice(uploadRoute.indexOf("const transactionResult = await prisma.$transaction"));
     const featureTransaction = itemRoute.slice(itemRoute.indexOf("await prisma.$transaction(async (tx) =>"));
-    return /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{propertyId\}::uuid FOR UPDATE`/.test(uploadTransaction) &&
+    return /tx\.\$queryRaw<Array<\{ id: string; status: string \| null \}>>`[\s\S]*SELECT id, status FROM public\.properties[\s\S]*FOR UPDATE/.test(uploadTransaction) &&
       uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.updateMany") &&
       uploadTransaction.indexOf("FOR UPDATE") < uploadTransaction.indexOf("tx.property_media.create") &&
       /tx\.\$queryRaw`SELECT id FROM properties WHERE id = \$\{authorized\.propertyId\}::uuid FOR UPDATE`/.test(featureTransaction) &&
       featureTransaction.indexOf("FOR UPDATE") < featureTransaction.indexOf("tx.property_media.updateMany");
+  },
+  locked_status_transaction: () => {
+    const dashboardTransaction = uploadRoute.slice(uploadRoute.indexOf("const transactionResult = await prisma.$transaction"));
+    const propertyRoute = source("app/api/properties/[id]/media/route.ts");
+    const propertyTransaction = propertyRoute.slice(propertyRoute.indexOf("const result = await prisma.$transaction"));
+    const dashboardLock = dashboardTransaction.indexOf("FOR UPDATE");
+    const dashboardState = dashboardTransaction.indexOf("canManageListingMedia(lockedProperty.status");
+    const propertyLock = propertyTransaction.indexOf("for update");
+    const propertyState = propertyTransaction.indexOf("canManageListingMedia(lockedProperty.status");
+    return dashboardLock >= 0 && dashboardState > dashboardLock
+      && dashboardTransaction.indexOf("tx.property_media.create") > dashboardState
+      && propertyLock >= 0 && propertyState > propertyLock
+      && propertyTransaction.indexOf("tx.property_media.create") > propertyState
+      && propertyTransaction.indexOf("enqueueTrustRead(propertyId, user.id, tx)") > propertyState;
   },
   cleanup_warning_reaches_user: () =>
     page.includes("body.storageCleanupWarning") &&

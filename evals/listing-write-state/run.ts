@@ -18,8 +18,9 @@ const checks: Record<string, () => boolean> = {
   property_update_state: () => {
     const route = read("app/api/properties/[id]/route.ts");
     return /parseClientListingWriteState\(body\)/.test(route) &&
-      /writeState\.status !== undefined \? \{ status: writeState\.status \}/.test(route) &&
-      /propertyFields\.length > 0 \|\| writeState\.status !== undefined/.test(route) &&
+      /requestedStatus !== undefined \? \{ status: requestedStatus \}/.test(route) &&
+      /propertyFields\.length > 0 \|\| requestedStatus !== undefined/.test(route) &&
+      /canClientUpdateListingStatus\(lockedProperty\.status, requestedStatus\)/.test(route) &&
       /verification_status/.test(route);
   },
   dashboard_create_state: () => {

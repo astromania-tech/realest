@@ -127,8 +127,8 @@ test("public property collection strips the saved wizard snapshot", () => {
 
 test("details-only property updates re-read the full property for their response", () => {
   const route = readFileSync("app/api/properties/[id]/route.ts", "utf8");
-  const responseRead = route.indexOf("const responseProperty = await prisma.properties.findUnique({ where: { id: propertyId } });");
-  const responseWrite = route.indexOf('return NextResponse.json({ property: responseProperty, message: "Property updated successfully" });');
+  const responseRead = route.indexOf("const responseProperty = await tx.properties.findUnique({ where: { id: propertyId } });");
+  const responseWrite = route.indexOf("property: result.property");
   assert.ok(responseRead !== -1 && responseWrite > responseRead);
 });
 
