@@ -10,7 +10,7 @@ const propertyTypeApiValues: Record<string, string> = {
   "Face-me-I-face-you": "room_and_parlor",
   Mansion: "house",
   Terrace: "terrace",
-  "Semi-detached": "detached_house",
+  "Semi-detached": "semi_detached_house",
   Detached: "detached_house",
   Penthouse: "penthouse",
 };

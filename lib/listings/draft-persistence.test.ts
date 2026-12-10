@@ -175,3 +175,23 @@ test("draft API create and update persist details metadata instead of swallowing
   assert.match(updateRoute, /\.\.\.\(canViewListing\s*\?\s*\{\s*property_documents:/);
   assert.match(updateRoute, /privateViewer \? "private" : isAgent \? "agent" : "public"/);
 });
+
+
+test("semi-detached and detached labels survive draft save and recovery", () => {
+  const types = [
+    ["Semi-detached", "semi_detached_house"],
+    ["Detached", "detached_house"],
+  ] as const;
+
+  for (const [label, apiValue] of types) {
+    const payload = listingDraftPayloadFromFormData(
+      { ...sampleFormData, propertyType: label },
+      1,
+    );
+    assert.equal(payload.property_type, apiValue);
+    assert.equal(
+      listingFormDataFromDraft({ property_type: payload.property_type }).propertyType,
+      label,
+    );
+  }
+});

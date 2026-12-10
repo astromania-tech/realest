@@ -9,6 +9,7 @@
 
 import * as React from 'react';
 import { Resend } from 'resend';
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from '@/lib/emailDevLogger';
 import {
   // Platform (existing)
   WaitlistConfirmationEmail,
@@ -142,6 +143,10 @@ async function sendReactEmail({
   const resend = new Resend(apiKey);
   try {
     const { html, text } = await renderEmailFull(component);
+    if (isEmailDevPrintMode()) {
+      printDevEmail({ from, to, subject, html, text, replyTo, tag: 'emailService:sendReactEmail' });
+      return { ...devEmailResult('dev-email'), success: true };
+    }
     const { data, error } = await resend.emails.send({
       from,
       to: Array.isArray(to) ? to : [to],

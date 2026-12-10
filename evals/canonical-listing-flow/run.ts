@@ -98,7 +98,7 @@ const checks: Record<string, () => boolean> = {
     const route = read("app/api/properties/[id]/route.ts");
     return (
       route.includes("const propertyId = propertyIdResult.data") &&
-      /prisma\.properties\.update\(\{\s*where: \{ id: propertyId \}[\s\S]{0,140}data:/.test(route) &&
+      /prisma\.properties\.update(?:Many)?\(\{\s*where: \{\s*id: propertyId/.test(route) &&
       !/prisma\.properties\.update\(\{\s*where: \{ id \}/.test(route)
     );
   },
@@ -192,6 +192,27 @@ const checks: Record<string, () => boolean> = {
     const readIndex = route.indexOf("const responseProperty = await prisma.properties.findUnique({ where: { id: propertyId } });");
     const responseIndex = route.indexOf("property: responseProperty");
     return readIndex !== -1 && responseIndex > readIndex;
+  },
+  property_type_labels_round_trip: () => {
+    const pairs = [["Semi-detached", "semi_detached_house"], ["Detached", "detached_house"]] as const;
+    return pairs.every(([label, apiValue]) => {
+      const payload = listingDraftPayloadFromFormData({ ...sampleDraftForm, propertyType: label }, 1);
+      return payload.property_type === apiValue &&
+        listingFormDataFromDraft({ property_type: apiValue }).propertyType === label;
+    });
+  },
+  agent_wizard_snapshot_policy: () => {
+    const pending = {
+      status: "pending_ml_validation",
+      property_details: [{ metadata: { listing_wizard: { form_data: { note: "private" } } } }],
+      property_documents: [{ document_url: "https://private.example.test/title.pdf" }],
+    };
+    const draft = { ...pending, status: "draft" };
+    const agentPending = propertyForViewer(pending, "agent");
+    const agentDraft = propertyForViewer(draft, "agent");
+    return !JSON.stringify(agentPending).includes("listing_wizard") &&
+      agentPending.property_documents === pending.property_documents &&
+      JSON.stringify(agentDraft).includes("listing_wizard");
   },
   review_uses_server_saved_draft: () => {
     const form = read("components/patterns/forms/PropertyListingForm.tsx");

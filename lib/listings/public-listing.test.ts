@@ -131,3 +131,27 @@ test("details-only property updates re-read the full property for their response
   const responseWrite = route.indexOf('return NextResponse.json({ property: responseProperty, message: "Property updated successfully" });');
   assert.ok(responseRead !== -1 && responseWrite > responseRead);
 });
+
+
+test("assigned-agent responses hide wizard data except when restoring an authorized draft", () => {
+  const pending = {
+    status: "pending_ml_validation",
+    property_details: [{ metadata: {
+      road: { condition: "paved" },
+      listing_wizard: { form_data: { ownerNotes: "private draft notes" } },
+    } }],
+    property_documents: [{ document_url: "https://private.example.test/title.pdf" }],
+    inquiries: [{ message: "not for an assigned agent detail view" }],
+    owners: { profiles: { full_name: "Ada", email: "ada@example.com", phone: "0803" } },
+  };
+  const agentView = propertyForViewer(pending, "agent");
+  assert.doesNotMatch(JSON.stringify(agentView), /listing_wizard|private draft notes/);
+  assert.deepEqual(agentView.property_details?.[0]?.metadata, { road: { condition: "paved" } });
+  assert.deepEqual(agentView.property_documents, pending.property_documents);
+  assert.equal("inquiries" in agentView, false);
+  assert.equal(agentView.owners?.profiles?.email, undefined);
+  assert.equal(agentView.owners?.profiles?.phone, undefined);
+
+  const draftView = propertyForViewer({ ...pending, status: "draft" }, "agent");
+  assert.match(JSON.stringify(draftView), /listing_wizard|private draft notes/);
+});

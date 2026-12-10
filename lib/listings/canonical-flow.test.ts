@@ -43,7 +43,8 @@ test("draft recovery storage is scoped to the authenticated user", () => {
 test("property updates write with the validated route UUID", () => {
   const route = read("app/api/properties/[id]/route.ts");
   assert.match(route, /const propertyId = propertyIdResult\.data/);
-  assert.match(route, /where: \{ id: propertyId \}[\s\S]{0,140}data:/);
+  assert.match(route, /updateMany\(\{\s*where: \{[\s\S]{0,100}id: propertyId,/);
+  assert.match(route, /update\(\{\s*where: \{ id: propertyId \},\s*data\s*\}/);
   assert.doesNotMatch(route, /prisma\.properties\.update\(\{\s*where: \{ id \}/);
 });
 
@@ -83,7 +84,7 @@ test("agent ownership is checked on draft, media, and document writes", () => {
   const media = read("app/api/properties/[id]/media/route.ts");
   const documents = read("app/api/properties/[id]/documents/route.ts");
   assert.match(update, /canManageListingForRole\(property/);
-  assert.match(update, /propertyDraftUpdateSchema\.parse\(body\)/);
+  assert.match(update, /propertyDraftUpdateSchema\.parse\(body(?:ForValidation)?\)/);
   assert.match(update, /const updatePropertySchema = propertyListingUpdateSchema/);
   assert.match(detail, /const canViewListing = isOwner \|\| isAgent \|\| isAdmin/);
   assert.match(detail, /const privateViewer = isOwner \|\| isAdmin/);

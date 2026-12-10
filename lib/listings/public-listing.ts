@@ -53,10 +53,13 @@ export function propertyForViewer<T extends {
   property_details?: unknown;
   owners?: { profiles?: ProfileShape | null } | null;
   agents?: { profiles?: ProfileShape | null } | null;
+  status?: string | null;
 }>(property: T, viewer: "public" | "agent" | "private"): T {
   if (viewer === "private") return property;
   const next = { ...property };
-  if (viewer === "public") {
+  // Assigned agents need the snapshot to resume an authorized draft. Hide it for
+  // public and non-draft agent views, where it may contain unreviewed private data.
+  if (viewer === "public" || property.status !== "draft") {
     next.property_details = stripListingWizardSnapshot(property.property_details);
   }
   delete next.inquiries;
