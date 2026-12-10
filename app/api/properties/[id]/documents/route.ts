@@ -1,6 +1,6 @@
 // realest/app/api/properties/[id]/documents/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { getAuthUser } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
 import { correctionReplacementAllowed } from "@/lib/trust/visit";
@@ -72,7 +72,7 @@ export const openApiGET: OpenApiMetadata = {
 export const openApiPOST: OpenApiMetadata = {
   method: "post",
   summary: "Upload property document",
-  description: "Upload property papers with document type and file size metadata. Accessible to the listing owner, assigned agent, or admin. Draft uploads wait for listing submission before validation.",
+  description: "Upload property papers with document type and file size metadata. The listing owner, assigned agent, or admin can upload. Draft uploads wait for listing submission before validation; correction uploads follow the requested correction type.",
   tags: ["Properties"],
   security: [{ bearerAuth: [] }],
   parameters: [
@@ -128,7 +128,6 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -187,7 +186,6 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const supabase = await createClient();
     const { id } = await params;
     const propertyIdResult = propertyIdSchema.safeParse(id);
     if (!propertyIdResult.success) {
@@ -202,7 +200,7 @@ export async function POST(
 
     const property = await prisma.properties.findUnique({
       where: { id: propertyId },
-      select: { owner_id: true, agent_id: true },
+      select: { owner_id: true, agent_id: true, status: true },
     });
 
     if (!property) {
@@ -225,7 +223,7 @@ export async function POST(
     }
 
     const body = await request.json();
-    const validatedData = propertyDocumentSchema.parse(body);
+    const validatedData = propertyDocumentSchema.parse({ ...body, property_id: propertyId });
     const result = await prisma.$transaction(async (tx) => {
       const lockedRows = await tx.$queryRaw<Array<{ status: string | null }>>`
         select status

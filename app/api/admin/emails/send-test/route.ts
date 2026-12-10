@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth/require-admin';
 import { Resend } from "resend";
 import { templateRegistry } from "@/emails/preview-registry";
 import { renderEmailFull } from "@/emails/utils/renderEmail";
+import { isEmailDevPrintMode, printDevEmail, devEmailResult } from "@/lib/emailDevLogger";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
 
 export const openApiPOST: OpenApiMetadata = {
@@ -44,6 +45,11 @@ function mailClient(): Resend | null {
 }
 const FROM_EMAIL =
   process.env.FROM_EMAIL || "RealEST Connect <info@connect.realest.ng>";
+
+function getResend(): Resend | null {
+  if (!process.env.RESEND_API_KEY) return null;
+  return new Resend(process.env.RESEND_API_KEY);
+}
 
 // Basic RFC 5322 email check — sufficient for admin-only internal tooling
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -1,17 +1,18 @@
 // realest/app/api/properties/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, getAuthUser } from "@/lib/supabase/server";
-import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/lib/prisma/client";
+import { getAuthUser } from "@/lib/supabase/server";
+import { prisma, Prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { enqueueTrustRead } from "@/lib/trust/enqueue";
-import { fallbackValidationSubmissionKey, scopeValidationSubmissionKey, ValidationSubmissionConflictError, VALIDATION_SUBMIT_IDEMPOTENCY_HEADER } from "@/lib/validation/submit-idempotency";
-import { parseClientListingWriteState, resolveListingCreateState } from "@/lib/listings/write-status";
 import { assertListingKyc } from "@/lib/kyc/store";
-import { publicListingWhere } from "@/lib/listings/public-listing";
-import { propertyListingSchema, propertyDraftSchema, propertyDetailsSchema } from "@/lib/validations/property";
+import { propertyForViewer, publicListingWhere } from "@/lib/listings/public-listing";
+import { hasValidListingPin, hasValidOptionalListingPin } from "@/lib/listings/location-pin";
+import {
+  propertyListingSchema,
+  propertyDraftSchema,
+  propertyDetailsSchema,
+} from "@/lib/validations/property";
 import type { OpenApiMetadata } from "@/lib/openapi/route-metadata";
-import { zodToSchema } from "@/lib/openapi/zod-to-schema";
 import { consumeRateLimit } from "@/lib/http/rate-limit";
 import { lookupNipostPostcode } from "@/lib/postcode/nipost";
 import {
@@ -22,6 +23,8 @@ import {
   listingSubmitRateMessage,
   rejectCooldownSince,
 } from "@/lib/trust/listing-resubmit-limit";
+import { parseClientListingWriteState, resolveListingCreateState } from "@/lib/listings/write-status";
+import { fallbackValidationSubmissionKey, scopeValidationSubmissionKey, ValidationSubmissionConflictError, VALIDATION_SUBMIT_IDEMPOTENCY_HEADER } from "@/lib/validation/submit-idempotency";
 
 const searchQuerySchema = z.object({
   query: z.string().optional(),
@@ -276,7 +279,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      properties,
+      properties: properties.map((property) => propertyForViewer(property, "public")),
       pagination: {
         page: validatedSearch.page,
         limit: validatedSearch.limit,
@@ -300,7 +303,7 @@ export async function GET(request: NextRequest) {
 export const openApiPOST: OpenApiMetadata = {
   method: 'post',
   summary: 'Create new property listing',
-  description: 'Create a new property listing. Requires owner or agent role and an approved Youverify kyc_requests row. Omitted status means draft; only draft and pending_ml_validation client intents are accepted. Submitted listings are queued once for ML validation.',
+  description: 'Create a listing as a draft or submit it for validation. Submissions accept an optional Idempotency-Key; without one, a stable per-user fingerprint makes identical normalized request bodies from the same user replay the accepted listing. Use a distinct key for a deliberate new submission.',
   tags: ['Properties'],
   security: [{ bearerAuth: [] }],
   parameters: [{
@@ -308,11 +311,11 @@ export const openApiPOST: OpenApiMetadata = {
     in: 'header',
     required: false,
     schema: { type: 'string', minLength: 1, maxLength: 200 },
-    description: 'Optional retry key for accepted submits. Without it, identical normalized request bodies from the same user deduplicate. Supply a distinct key for a deliberate new submit.',
+    description: 'Optional retry key for accepted submits. Identical normalized request bodies from one user intentionally replay one accepted listing.',
   }],
   requestBody: {
     required: true,
-    description: 'Property details. Omitted status defaults to draft; accepted client intents are draft and pending_ml_validation.',
+    description: 'Property details for creation. The optional status intent is draft or pending_ml_validation; verification_status is server-managed.',
     content: {
       'application/json': {
         schema: {
@@ -323,6 +326,9 @@ export const openApiPOST: OpenApiMetadata = {
     },
   },
   responses: {
+    '200': {
+      description: 'An identical submission was already accepted and is returned as a replay',
+    },
     '201': {
       description: 'Property created successfully',
       content: {
@@ -362,7 +368,7 @@ export const openApiPOST: OpenApiMetadata = {
       },
     },
     '409': {
-      description: 'Conflict - duplicate property detected or Idempotency-Key was already used',
+      description: 'Conflict - duplicate property detected',
       content: {
         'application/json': {
           schema: {
@@ -382,8 +388,6 @@ export const openApiPOST: OpenApiMetadata = {
 // POST /api/properties - Create new property
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient();
-
     const { data: { user }, error: authError } = await getAuthUser();
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -408,37 +412,47 @@ export async function POST(request: NextRequest) {
     if (!writeState.ok) {
       return NextResponse.json({ error: writeState.error }, { status: 400 });
     }
+
     const { isDraft, status: nextStatus } = resolveListingCreateState(writeState.status);
+    if (!hasValidOptionalListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: "Provide a complete, valid location pin or omit coordinates while saving a draft.", code: "listing_pin_invalid" },
+        { status: 422 },
+      );
+    }
+    if (!isDraft && !hasValidListingPin(body.latitude, body.longitude)) {
+      return NextResponse.json(
+        { error: "Find and confirm a valid location pin before submitting this listing.", code: "listing_pin_required" },
+        { status: 422 },
+      );
+    }
     const validatedData = isDraft ? propertyDraftSchema.parse(body) : propertyListingSchema.parse(body);
     const validatedPropertyDetails = propertyDetailsSchema.parse(body);
-    let requestedSubmissionKey: string | null;
+    let submissionKey: string | null = null;
     try {
-      requestedSubmissionKey = isDraft
-        ? null
-        : scopeValidationSubmissionKey(user.id, request.headers.get(VALIDATION_SUBMIT_IDEMPOTENCY_HEADER))
+      if (!isDraft) {
+        submissionKey = scopeValidationSubmissionKey(user.id, request.headers.get(VALIDATION_SUBMIT_IDEMPOTENCY_HEADER))
           ?? fallbackValidationSubmissionKey(user.id, { listing: validatedData, details: validatedPropertyDetails });
+      }
     } catch (keyError) {
       return NextResponse.json({ error: keyError instanceof Error ? keyError.message : "Invalid idempotency key" }, { status: 400 });
     }
 
-    if (requestedSubmissionKey) {
-      const priorJobs = await prisma.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>(Prisma.sql`
+    if (submissionKey) {
+      const priorJobs = await prisma.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>`
         select property_id::text, job_kind, source, requested_by::text
         from public.property_validation_jobs
-        where idempotency_key = ${requestedSubmissionKey}
+        where idempotency_key = ${submissionKey}
         limit 1
-      `);
-      if (priorJobs[0]) {
-        const prior = priorJobs[0];
+      `;
+      const prior = priorJobs[0];
+      if (prior) {
         if (prior.job_kind !== "property" || prior.source !== "trust-reader" || prior.requested_by !== user.id) {
           return NextResponse.json({ error: "Idempotency-Key was already used" }, { status: 409 });
         }
         const replayedProperty = await prisma.properties.findUnique({ where: { id: prior.property_id } });
         if (replayedProperty) {
-          return NextResponse.json({
-            property: replayedProperty,
-            message: "Property was already accepted and queued for validation.",
-          }, { status: 200 });
+          return NextResponse.json({ property: replayedProperty, message: "Property was already accepted and queued for validation." }, { status: 200 });
         }
       }
     }
@@ -520,21 +534,18 @@ export async function POST(request: NextRequest) {
 
       const existingProperties = [byAddress, byCoords].filter(Boolean);
       if (existingProperties.length > 0) {
-        if (requestedSubmissionKey) {
-          const racedJobs = await prisma.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>(Prisma.sql`
+        if (submissionKey) {
+          const racedJobs = await prisma.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>`
             select property_id::text, job_kind, source, requested_by::text
             from public.property_validation_jobs
-            where idempotency_key = ${requestedSubmissionKey}
+            where idempotency_key = ${submissionKey}
             limit 1
-          `);
+          `;
           const raced = racedJobs[0];
           if (raced?.job_kind === "property" && raced.source === "trust-reader" && raced.requested_by === user.id) {
             const replayedProperty = await prisma.properties.findUnique({ where: { id: raced.property_id } });
             if (replayedProperty) {
-              return NextResponse.json({
-                property: replayedProperty,
-                message: "Property was already accepted and queued for validation.",
-              }, { status: 200 });
+              return NextResponse.json({ property: replayedProperty, message: "Property was already accepted and queued for validation." }, { status: 200 });
             }
           }
         }
@@ -575,21 +586,17 @@ export async function POST(request: NextRequest) {
       ownerId = ownerRec.id;
     }
 
-    const submissionKey = isDraft ? null : requestedSubmissionKey;
-
     const result = await prisma.$transaction(async (tx) => {
       if (submissionKey) {
-        await tx.$queryRaw`
-          select pg_advisory_xact_lock(hashtextextended(${submissionKey}, 0))
-        `;
+        await tx.$queryRaw`select pg_advisory_xact_lock(hashtextextended(${submissionKey}, 0))`;
         const priorJobs = await tx.$queryRaw<Array<{ property_id: string; job_kind: string; source: string; requested_by: string | null }>>`
           select property_id::text, job_kind, source, requested_by::text
           from public.property_validation_jobs
           where idempotency_key = ${submissionKey}
           limit 1
         `;
-        if (priorJobs[0]) {
-          const prior = priorJobs[0];
+        const prior = priorJobs[0];
+        if (prior) {
           if (prior.job_kind !== "property" || prior.source !== "trust-reader" || prior.requested_by !== user.id) {
             throw new ValidationSubmissionConflictError();
           }
@@ -622,30 +629,26 @@ export async function POST(request: NextRequest) {
           status: nextStatus,
           validation_submission_key: submissionKey,
           listing_source: userRow.role === "agent" ? "agent" : "owner",
+          property_details: {
+            create: {
+              parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
+              has_pool: validatedPropertyDetails.has_pool ?? null,
+              has_garage: validatedPropertyDetails.has_garage ?? null,
+              has_garden: validatedPropertyDetails.has_garden ?? null,
+              heating_type: validatedPropertyDetails.heating_type ?? null,
+              cooling_type: validatedPropertyDetails.cooling_type ?? null,
+              flooring_type: validatedPropertyDetails.flooring_type ?? null,
+              roof_type: validatedPropertyDetails.roof_type ?? null,
+              foundation_type: validatedPropertyDetails.foundation_type ?? null,
+              ...(validatedPropertyDetails.metadata
+                ? { metadata: validatedPropertyDetails.metadata as Prisma.InputJsonValue }
+                : {}),
+              amenities: (validatedPropertyDetails.amenities as Prisma.InputJsonValue) ?? {},
+              features: (validatedPropertyDetails.features as Prisma.InputJsonValue) ?? {},
+            },
+          },
         },
       });
-
-      try {
-        await tx.property_details.create({
-          data: {
-            property_id: property.id,
-            parking_spaces: validatedPropertyDetails.parking_spaces ?? null,
-            has_pool: validatedPropertyDetails.has_pool ?? null,
-            has_garage: validatedPropertyDetails.has_garage ?? null,
-            has_garden: validatedPropertyDetails.has_garden ?? null,
-            heating_type: validatedPropertyDetails.heating_type ?? null,
-            cooling_type: validatedPropertyDetails.cooling_type ?? null,
-            flooring_type: validatedPropertyDetails.flooring_type ?? null,
-            roof_type: validatedPropertyDetails.roof_type ?? null,
-            foundation_type: validatedPropertyDetails.foundation_type ?? null,
-            amenities: (validatedPropertyDetails.amenities as any) ?? {},
-            features: (validatedPropertyDetails.features as any) ?? {},
-          },
-        });
-      } catch (detailsError) {
-        if (!isDraft) throw detailsError;
-        console.error("Property details creation error:", detailsError);
-      }
 
       if (!isDraft) await enqueueTrustRead(property.id, user.id, tx);
       return { property, replayed: false };

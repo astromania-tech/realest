@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import {
   fallbackValidationSubmissionKey,
   resolveValidationSubmissionKey,
-  sameValidationSubmissionPayload,
   scopeValidationSubmissionKey,
 } from "../../lib/validation/submit-idempotency.ts";
 import { canClientUpdateListingStatus, parseClientListingWriteState, resolveListingCreateState } from "../../lib/listings/write-status.ts";
@@ -59,14 +58,14 @@ results.set(
     && /on conflict \(idempotency_key\) where idempotency_key is not null do nothing/i.test(worker),
 );
 
-const submitPosition = form.indexOf("method: 'PUT'");
+const submitPosition = form.indexOf('method: "PUT"');
 const mediaPosition = form.indexOf("/media");
 const documentPosition = form.indexOf("/documents");
 results.set(
   "form-saves-assets-before-final-submit",
   mediaPosition >= 0 && documentPosition >= 0 && submitPosition > mediaPosition && submitPosition > documentPosition
-    && form.includes("'Idempotency-Key': submitKey")
-    && form.includes("...listingData,\n            status: 'pending_ml_validation'"),
+    && form.includes('"Idempotency-Key": idempotencyKey')
+    && form.includes('status: "pending_ml_validation"'),
 );
 results.set(
   "all-asset-routes-share-the-submit-transaction",
@@ -144,9 +143,9 @@ results.set(
 results.set(
   "draft-post-and-submit-put-contract-is-preserved",
   createRoute.includes("resolveListingCreateState(writeState.status)")
-    && form.includes("status: 'draft'")
-    && form.includes("status: 'pending_ml_validation'")
-    && form.includes("'Idempotency-Key': submitKey")
+    && form.includes('status: "draft"')
+    && form.includes('status: "pending_ml_validation"')
+    && form.includes('"Idempotency-Key": idempotencyKey')
     && form.includes("fetch(`/api/properties/${newPropertyId}`"),
 );
 results.set(
@@ -166,7 +165,7 @@ results.set(
     && updateRoute.includes('name: "Idempotency-Key"')
     && createRoute.includes("required: false")
     && updateRoute.includes("required: false")
-    && createRoute.includes("identical normalized request bodies from the same user deduplicate")
+    && createRoute.includes("identical normalized request bodies from the same user replay")
     && updateRoute.includes("stable per-user fingerprint"),
 );
 

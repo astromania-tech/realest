@@ -1,6 +1,10 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { propertyListingSchema, type PropertyListingValues } from '@/lib/validations/property';
+import {
+  parseCoordinateInput,
+  propertyListingSchema,
+  type PropertyListingValues,
+} from '@/lib/validations/property';
 
 export interface PropertyFormData {
   // Basic Details
@@ -297,8 +301,8 @@ export function transformFormDataToSchema(
     city: formData.lga || formData.area,
     state: formData.state,
     country: 'NG',
-    latitude: parseFloat(formData.coordinates.lat) || 0,
-    longitude: parseFloat(formData.coordinates.lng) || 0,
+    latitude: parseCoordinateInput(formData.coordinates.lat),
+    longitude: parseCoordinateInput(formData.coordinates.lng),
     bedrooms: formData.bedrooms ? parseInt(formData.bedrooms) : undefined,
     bathrooms: formData.bathrooms ? parseInt(formData.bathrooms) : undefined,
     toilets: formData.toilets ? parseInt(formData.toilets) : undefined,

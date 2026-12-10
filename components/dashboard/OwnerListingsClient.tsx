@@ -66,7 +66,7 @@ export function OwnerListingsClient({ properties }: { properties: OwnerListingCa
             <h1 className="mb-2 text-3xl font-bold text-foreground">My Listings</h1>
             <p className="text-muted-foreground">Manage your property listings and track their performance.</p>
           </div>
-          <Link href="/owner/listings/new">
+          <Link href="/listings/new">
             <Button variant="default">
               <Plus className="mr-2 h-4 w-4" />
               Add New Property
@@ -161,7 +161,7 @@ export function OwnerListingsClient({ properties }: { properties: OwnerListingCa
                   ? "Start by adding your first property listing."
                   : "Listings move here when their status matches."}
               </p>
-              <Link href="/owner/listings/new">
+              <Link href="/listings/new">
                 <Button variant="default">
                   <Plus className="mr-2 h-4 w-4" />
                   Add New Property

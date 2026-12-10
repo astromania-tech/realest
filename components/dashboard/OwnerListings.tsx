@@ -28,7 +28,7 @@ export default function OwnerListings({ properties }: OwnerListingsProps) {
         <CardContent className="pt-6">
           <div className="text-center py-12">
             <p className="text-muted-foreground mb-4">You haven't listed any properties yet</p>
-            <Link href="/owner/list-property">
+            <Link href="/listings/new">
               <Button>List Your First Property</Button>
             </Link>
           </div>

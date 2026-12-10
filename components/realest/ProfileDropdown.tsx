@@ -156,7 +156,7 @@ export function ProfileDropdown({ fallbackRole = null }: ProfileDropdownProps) {
             key="list-property"
             id="list-property"
             textValue="List Property"
-            onPress={() => router.push("/owner/list-property")}
+            onPress={() => router.push("/listings/new")}
             className="hover:bg-muted px-2 rounded-xs transition-colors"
           >
             <div className="flex w-full items-center justify-between gap-2">
@@ -198,7 +198,7 @@ export function ProfileDropdown({ fallbackRole = null }: ProfileDropdownProps) {
             key="list-property"
             id="list-property"
             textValue="List Property"
-            onPress={() => router.push("/agent/list-property")}
+            onPress={() => router.push("/listings/new")}
             className="hover:bg-muted px-2 rounded-xs transition-colors"
           >
             <div className="flex w-full items-center justify-between gap-2">

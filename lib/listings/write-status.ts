@@ -53,3 +53,11 @@ export function canClientUpdateListingStatus(
   if (requestedStatus === "draft") return currentStatus === "draft";
   return currentStatus === "draft" || currentStatus === "pending_ml_validation";
 }
+
+export type ListingSource = "owner" | "agent";
+
+/** Owner and agent accounts cannot relabel their listings as the other source. */
+export function resolveListingSource(role: string, requested: ListingSource): ListingSource {
+  if (role === "owner" || role === "agent") return role;
+  return requested;
+}

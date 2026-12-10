@@ -75,6 +75,8 @@ test("document metadata access is limited to the owner, assigned agent, or admin
   assert.equal(canManagePropertyDocuments({ ...base, role: "agent", userAgentId: "agent-1" }), true);
   assert.equal(canManagePropertyDocuments({ ...base, role: "admin" }), true);
   assert.equal(canManagePropertyDocuments({ ...base, role: "agent", userAgentId: "agent-2" }), false);
+  assert.equal(canManagePropertyDocuments({ ...base, role: "seeker", userOwnerId: "owner-1" }), false);
+  assert.equal(canManagePropertyDocuments({ ...base, role: "owner", userAgentId: "agent-1" }), false);
 });
 
 

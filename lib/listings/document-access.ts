@@ -6,6 +6,6 @@ export function canManagePropertyDocuments(input: {
   userAgentId: string | null;
 }): boolean {
   return input.role === "admin"
-    || (input.userOwnerId !== null && input.propertyOwnerId === input.userOwnerId)
-    || (input.userAgentId !== null && input.propertyAgentId === input.userAgentId);
+    || (input.role === "owner" && input.userOwnerId !== null && input.propertyOwnerId === input.userOwnerId)
+    || (input.role === "agent" && input.userAgentId !== null && input.propertyAgentId === input.userAgentId);
 }

@@ -44,6 +44,45 @@ test("a public viewer does not receive documents, inquiries, email, or phone", (
   });
 });
 
+test("public property details strip the wizard snapshot and document URLs but retain road and BQ metadata", () => {
+  const secretDocumentUrl = "https://private.example.test/title-deed.pdf";
+  const detailRoute = readFileSync("app/api/properties/[id]/route.ts", "utf8");
+  const viewed = propertyForViewer(
+    {
+      id: "public-live-listing",
+      property_details: [{
+        metadata: {
+          road: { condition: "paved" },
+          bq: { has_bq: true },
+          listing_wizard: {
+            current_step: 7,
+            form_data: { documents: [{ url: secretDocumentUrl }] },
+          },
+        },
+      }],
+      property_documents: [{ document_url: secretDocumentUrl }],
+    },
+    "public",
+  );
+
+  const responseBody = JSON.stringify(viewed);
+  assert.doesNotMatch(responseBody, /listing_wizard/);
+  assert.doesNotMatch(responseBody, /private\.example\.test|title-deed\.pdf/);
+  assert.deepEqual(viewed.property_details?.[0]?.metadata, {
+    road: { condition: "paved" },
+    bq: { has_bq: true },
+  });
+  assert.match(detailRoute, /property: propertyForViewer\(/);
+  assert.match(detailRoute, /privateViewer \? "private" : isAgent \? "agent" : "public"/);
+});
+
+test("assigned agents retain authorized draft documents while public viewers do not", () => {
+  const detailRoute = readFileSync("app/api/properties/[id]/route.ts", "utf8");
+  assert.match(detailRoute, /\.\.\.\(canViewListing\s*\?\s*\{\s*property_documents:/);
+  assert.match(detailRoute, /const isAgent = userRow\?\.role === "agent"/);
+  assert.match(detailRoute, /where: \{\s*id: propertyId,\s*\.\.\.\(isAgent && agentRecord \? \{ agent_id: agentRecord\.id \}/);
+});
+
 test("public routes share the live and verified rule", () => {
   const list = readFileSync("app/api/properties/route.ts", "utf8");
   const detail = readFileSync("app/api/properties/[id]/route.ts", "utf8");
@@ -72,4 +111,47 @@ test("public agent APIs do not select or return email or phone", () => {
   }
   assert.doesNotMatch(detail, /email:\s*agentRow\.profiles\.email/);
   assert.doesNotMatch(detail, /phone:\s*agentRow\.profiles\.phone/);
+});
+
+test("public property collection strips the saved wizard snapshot", () => {
+  const route = readFileSync("app/api/properties/route.ts", "utf8");
+  const viewed = propertyForViewer({
+    property_details: [{ metadata: {
+      road: { condition: "paved" },
+      listing_wizard: { form_data: { documents: [{ url: "https://private.example.test/title.pdf" }] } },
+    } }],
+  }, "public");
+  assert.doesNotMatch(JSON.stringify(viewed), /listing_wizard|private\.example\.test/);
+  assert.match(route, /properties:\s*properties\.map\(\(property\) => propertyForViewer\(property, "public"\)\)/);
+});
+
+test("details-only property updates re-read the full property for their response", () => {
+  const route = readFileSync("app/api/properties/[id]/route.ts", "utf8");
+  const responseRead = route.indexOf("const responseProperty = await tx.properties.findUnique({ where: { id: propertyId } });");
+  const responseWrite = route.indexOf("property: result.property");
+  assert.ok(responseRead !== -1 && responseWrite > responseRead);
+});
+
+
+test("assigned-agent responses hide wizard data except when restoring an authorized draft", () => {
+  const pending = {
+    status: "pending_ml_validation",
+    property_details: [{ metadata: {
+      road: { condition: "paved" },
+      listing_wizard: { form_data: { ownerNotes: "private draft notes" } },
+    } }],
+    property_documents: [{ document_url: "https://private.example.test/title.pdf" }],
+    inquiries: [{ message: "not for an assigned agent detail view" }],
+    owners: { profiles: { full_name: "Ada", email: "ada@example.com", phone: "0803" } },
+  };
+  const agentView = propertyForViewer(pending, "agent");
+  assert.doesNotMatch(JSON.stringify(agentView), /listing_wizard|private draft notes/);
+  assert.deepEqual(agentView.property_details?.[0]?.metadata, { road: { condition: "paved" } });
+  assert.deepEqual(agentView.property_documents, pending.property_documents);
+  assert.equal("inquiries" in agentView, false);
+  assert.equal(agentView.owners?.profiles?.email, undefined);
+  assert.equal(agentView.owners?.profiles?.phone, undefined);
+
+  const draftView = propertyForViewer({ ...pending, status: "draft" }, "agent");
+  assert.match(JSON.stringify(draftView), /listing_wizard|private draft notes/);
 });
